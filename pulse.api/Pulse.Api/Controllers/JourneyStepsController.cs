@@ -14,17 +14,27 @@ namespace Pulse.Api.Controllers;
 public class JourneyStepsController : PulseController
 {
     private const int PageSize = 50;
+    private static readonly string[] SharedStats = [
+        "Activities", "Sleep", "Steps", "RestingHeartRate",
+        "Nutrition_Calories", "Nutrition_Protein", "Nutrition_Carbs", "Nutrition_Fat"
+    ];
 
     public JourneyStepsController(PulseDbContext db) : base(db)
     {
     }
 
     [HttpGet("{page:int}")]
-    public async Task<IActionResult> Get(int page)
+    public async Task<IActionResult> Get(int page, [FromQuery] DateOnly? date)
     {
-        var journeySteps = await _db.JourneySteps
+        var query = _db.JourneySteps.AsQueryable();
+        if (date.HasValue)
+            query = query.Where(x => x.Date == date.Value);
+
+        var count = await query.CountAsync();
+        var journeySteps = await query
             .Include(x => x.Metrics)
             .OrderByDescending(x => x.Date)
+            .ThenBy(x => x.Id)
             .Skip(page * PageSize)
             .Take(PageSize)
             .ToListAsync();
@@ -49,9 +59,8 @@ public class JourneyStepsController : PulseController
             var liked = likes.Any(x => x.LikedByUserId == UserId);
 
             var metricData = journeyStep.Metrics
-                .Select(x => new JourneyMetricRecord(
-                    metricTypeId: x.MetricTypeId,
-                    value: JsonSerializer.Deserialize<JsonElement>(x.JsonValue)))
+                .Where(x => x.MetricTypeId is "Reflection" or "Snapshots" || SharedStats.Contains(x.MetricTypeId))
+                .Select(ToSharedMetric)
                 .ToArray();
 
             var user = users[journeyStep.UserId];
@@ -71,8 +80,23 @@ public class JourneyStepsController : PulseController
 
         return Ok(new GetMetricResponse(
             page,
-            pages: 1,
+            pages: (count + PageSize - 1) / PageSize,
             records));
+    }
+
+    // Activity and sleep logs also contain private notes. Only expose the fields shown in Journey.
+    private record SharedActivity(string type, double duration);
+    private record SharedSleep(double sleepHours);
+
+    private static JourneyMetricRecord ToSharedMetric(JourneyStepMetric metric)
+    {
+        var value = metric.MetricTypeId switch
+        {
+            "Activities" => JsonSerializer.SerializeToElement(JsonSerializer.Deserialize<SharedActivity[]>(metric.JsonValue)),
+            "Sleep" => JsonSerializer.SerializeToElement(JsonSerializer.Deserialize<SharedSleep[]>(metric.JsonValue)),
+            _ => JsonSerializer.Deserialize<JsonElement>(metric.JsonValue)
+        };
+        return new JourneyMetricRecord(metric.MetricTypeId, value);
     }
 
     // Returns the journey step for the user from date
@@ -111,20 +135,40 @@ public class JourneyStepsController : PulseController
     }
 
     [HttpPut("{date}")]
-    public async Task<IActionResult> Put(DateOnly date)
-    {
-        var metrics = await _db.Metrics
-            .Where(x =>
-                x.UserId == UserId &&
-                x.Date == date)
-            .ToListAsync();
+    public Task<IActionResult> Put(DateOnly date) => Publish(date, null);
 
+    [HttpPut("{date}/shared")]
+    public Task<IActionResult> Put(DateOnly date, PutJourneyStepRequest request) => Publish(date, request);
+
+    private async Task<IActionResult> Publish(DateOnly date, PutJourneyStepRequest? request)
+    {
         var journeyStep = await _db.JourneySteps
             .Include(x => x.Metrics)
             .SingleOrDefaultAsync(x =>
                 x.UserId == UserId &&
                 x.Date == date);
 
+        var statsOnly = request?.StatsOnly == true;
+        if (statsOnly && journeyStep == null)
+            return NotFound();
+
+        var query = _db.Metrics.Where(x => x.UserId == UserId && x.Date == date);
+        if (request != null)
+        {
+            var ids = request.MetricTypeIds.Intersect(SharedStats).ToHashSet();
+            if (!statsOnly)
+                ids.UnionWith(["Reflection", "Snapshots"]);
+
+            query = query.Where(x => ids.Contains(x.MetricTypeId));
+        }
+        else if (journeyStep != null)
+        {
+            // Older clients updating a post must respect its existing sharing choices.
+            var ids = journeyStep.Metrics.Select(x => x.MetricTypeId).ToArray();
+            query = query.Where(x => ids.Contains(x.MetricTypeId));
+        }
+
+        var metrics = await query.ToListAsync();
         if (journeyStep == null)
         {
             journeyStep = new JourneyStep
@@ -137,9 +181,15 @@ public class JourneyStepsController : PulseController
         }
         else
         {
-            _db.JourneyStepMetrics.RemoveRange(journeyStep.Metrics);
-            journeyStep.Metrics.Clear();
+            var previous = journeyStep.Metrics.Where(x => !statsOnly ||
+                (x.MetricTypeId != "Reflection" && x.MetricTypeId != "Snapshots")).ToList();
+            _db.JourneyStepMetrics.RemoveRange(previous);
+            foreach (var metric in previous)
+                journeyStep.Metrics.Remove(metric);
         }
+
+        if (request != null && metrics.Count == 0 && journeyStep.Metrics.Count == 0)
+            return BadRequest("Select at least one item to share.");
 
         foreach (var metric in metrics)
         {

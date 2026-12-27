@@ -1,89 +1,54 @@
 import { Component, ComponentModel } from "../components/Component";
+import { DateRow, type DateRowModel } from "../components/DateRow";
 import { Div } from "../components/Div";
+import { HeroArea, type HeroAreaModel } from "../components/HeroArea";
 import { JourneyStepGroup, type JourneyStepGroupModel } from "../components/JourneyStepGroup";
 
 export class JourneyScreen extends Component<JourneyScreenModel> {
-
-    private readonly journeyStepGroups: JourneyStepGroup[] = [];
-    private readonly journeyStepsContainer: Div = new Div();
+    private readonly hero = new HeroArea();
+    private readonly dateRow = new DateRow();
+    private readonly group = new JourneyStepGroup();
+    private readonly content = new Div();
 
     constructor() {
         super();
-
         this.root.className = "screen-container";
 
-        this.journeyStepsContainer.className = "content";
+        const banner = new Div();
+        banner.className = "journey-header";
+        const header = new Div();
+        header.className = "header";
+        header.append(this.dateRow);
+        banner.append(this.hero, header);
 
-        this.root.append(
-            this.journeyStepsContainer.root
-        );
+        this.content.className = "content";
+        this.content.append(this.group);
+        this.append(banner, this.content);
     }
 
-    protected render(): void {
-        while (this.journeyStepGroups.length < this.model.journeyStepGroups.length) {
-            const card = new JourneyStepGroup();
-            this.journeyStepGroups.push(card);
-            this.journeyStepsContainer.append(card);
-        }
-
-        while (this.journeyStepGroups.length > this.model.journeyStepGroups.length) {
-            this.journeyStepGroups.pop()!.root.remove();
-        }
-
-        this.journeyStepGroups.forEach((card, i) =>
-            card.update(this.model.journeyStepGroups[i])
-        );
+    protected render() {
+        this.hero.update(this.model.heroAreaModel);
+        this.dateRow.update(this.model.dateRowModel);
+        this.group.update(this.model.group);
+        if (!this.model.group.journeyStepCards.length)
+            this.content.root.scrollTop = 0;
     }
 }
 
 export class JourneyScreenModel extends ComponentModel<JourneyScreen> {
-        readonly component =  JourneyScreen;
+    readonly component = JourneyScreen;
+    readonly heroAreaModel: HeroAreaModel;
+    readonly dateRowModel: DateRowModel;
+    readonly group: JourneyStepGroupModel;
 
-        readonly journeyStepGroups: JourneyStepGroupModel[];
-
-        constructor(args: {
-            journeySteps: JourneyStepGroupModel[];
-        }) {
-            super();
-            this.journeyStepGroups = args.journeySteps
-        }
+    constructor(args: {
+        heroAreaModel: HeroAreaModel;
+        dateRowModel: DateRowModel;
+        group: JourneyStepGroupModel;
+    }) {
+        super();
+        this.heroAreaModel = args.heroAreaModel;
+        this.dateRowModel = args.dateRowModel;
+        this.group = args.group;
+    }
 }
-
-// const feedList:HTMLElement = document.createElement("div");
-
-// async function refreshFeed() {
-//     const journeySteps = await JourneyController.getAllJourneySteps(new Date());
-
-//     feedList.replaceChildren();
-
-//     if (!journeySteps) {
-//         return;
-//     }
-
-//     let currentDate = "";
-
-//     for (const journeyStep of journeySteps) {
-//         if (journeyStep.date !== currentDate) {
-//             currentDate = journeyStep.date;
-
-//             const separator = document.createElement("div");
-//             separator.className = "journey-date-separator";
-//             separator.textContent = formatDate(currentDate);
-
-//             feedList.append(separator);
-//         }
-
-//         feedList.append(new JourneyStepCard(journeyStep).root);
-//     }
-// }
-
-// function formatDate(date: string): string {
-//     const d = new Date(date);
-
-//     return d.toLocaleDateString(undefined, {
-//         weekday: "long",
-//         day: "numeric",
-//         month: "long",
-//         year: "numeric",
-//     });
-// }

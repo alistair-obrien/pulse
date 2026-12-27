@@ -30,6 +30,7 @@ export const ICONS = {
     Loading: "ri-loader-4-line",
     CloudError: "ri-cloud-off-line",
     Success: "ri-check-line",
+    Unchecked: "ri-checkbox-blank-circle-line",
 
     // Platforms
     Android: "ri-android-fill",

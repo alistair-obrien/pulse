@@ -5,12 +5,12 @@ import { JourneyStepCard, JourneyStepCardModel } from "./JourneyStepCard";
 export class JourneyStepGroupModel extends ComponentModel<JourneyStepGroup> {
     component = JourneyStepGroup;
 
-    date:string;
+    label:string;
     journeyStepCards:JourneyStepCardModel[] = []
 
-    constructor(args: { date:string }) {
+    constructor(args: { label:string }) {
         super();
-        this.date = args.date;
+        this.label = args.label;
     }
 }
 
@@ -31,7 +31,7 @@ export class JourneyStepGroup extends Component<JourneyStepGroupModel> {
     }
 
     protected render(): void {
-        this.separator.textContent = this.model.date;
+        this.separator.textContent = this.model.label;
 
         this.journeysContainer.root.replaceChildren(); // Clear
         this.journeyStepCards = [];

@@ -37,6 +37,7 @@ import { API } from '../api/API';
 import { APIClient } from '../api/APIClient';
 import { fromDateKey } from '../utils/DateUtils';
 import { ContextMenu, ContextMenuModel } from './components/ContextMenu';
+import { SettingsDialog } from './components/SettingsDialog';
 
 export class PulseApp {
 
@@ -45,6 +46,7 @@ export class PulseApp {
     private readonly screenContainer:HTMLElement;
 
     private readonly contextMenu : ContextMenu;
+    readonly journeyDialog = new SettingsDialog();
 
     private splashEnabled: boolean;
     private showDebugVersionAnnotation: boolean;
@@ -91,6 +93,7 @@ export class PulseApp {
         
         // >>> Controllers <<<
         this.journeyController = new JourneyController({
+            cloudSyncService,
             userSession: userSession, 
             authService: authService, 
             api: api,
@@ -174,7 +177,7 @@ export class PulseApp {
 
         // >>> Generic Context Menu <<<
         this.contextMenu = new ContextMenu();
-        document.body.append(this.contextMenu.root)
+        document.body.append(this.contextMenu.root, this.journeyDialog.root);
 
         // >>> For Detetcing Keyboard State in CSS <<<
         Keyboard.addListener('keyboardWillShow', () => {

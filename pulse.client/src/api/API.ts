@@ -67,10 +67,10 @@ export class API {
 
     // >>> JOURNEY <<<
     async getJourneySteps(
-        page: number
+        page: number, date: DateKey
     ): Promise<GetJourneyStepsResponse | null> {
         const result = await this.apiClient.get<GetJourneyStepsResponse>(
-            `/api/journeysteps/${page}`
+            `/api/journeysteps/${page}?date=${date}`
         );
 
         if (!result)
@@ -91,7 +91,7 @@ export class API {
         if (!result)
             return null;
 
-        return result;
+        return { journeyStep: JourneyStep.fromJson(result.journeyStep) };
     }
 
     async likeJourneyStep(journeyStepId:number): Promise<{ liked: boolean }> {
@@ -102,8 +102,9 @@ export class API {
         return this.apiClient.del(`/api/journeysteps/${dateKey}`)
     }
 
-    async putJournalStep(dateKey: DateKey): Promise<boolean> {
-        return this.apiClient.put(`/api/journeysteps/${dateKey}`); 
+    async putJournalStep(dateKey: DateKey, metricTypeIds: MetricTypeId[], statsOnly: boolean): Promise<boolean> {
+        const result = await this.apiClient.put(`/api/journeysteps/${dateKey}/shared`, { metricTypeIds, statsOnly });
+        return result != null;
     }
 
     // >>> USER DATA <<<

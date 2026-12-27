@@ -1,3 +1,24 @@
+.journey-header {
+    position: relative;
+    flex: none;
+    height: clamp(106px, 15dvh, 146px);
+    --hero-area-visible-height: 100%;
+    --hero-area-total-height: 100%;
+}
+
+.shared-journey-entry .snapshot {
+    aspect-ratio: 2.1;
+}
+
+.shared-journey-entry .shared-stats {
+    flex-wrap: wrap;
+}
+
+.shared-journey-entry .header-row h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 /* >>> JOURNEY CARDS <<< */
 .shared-journey-entry .header-row {
     display: flex;
@@ -5,11 +26,6 @@
     align-items: center;
     justify-content: flex-start;
     gap: 8px;
-}
-
-.shared-journey-entry .footer-action-buttons-row {
-    display: flex;
-    flex-direction: row;
 }
 
 
