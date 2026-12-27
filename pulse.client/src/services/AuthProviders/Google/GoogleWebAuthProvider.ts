@@ -1,67 +1,52 @@
-import type { GoogleCredential } from "./GoogleAuthCredential";
+import type { GoogleCredential } from './GoogleAuthCredential';
 
-let GoogleWebAuth = false;
+let sdk: Promise<void> | undefined;
 
-let codeClient: google.accounts.oauth2.CodeClient;
+export class GooglePopupError extends Error {}
 
-let pendingResolve: ((code: GoogleCredential) => void) | null = null;
-let pendingReject: ((reason?: any) => void) | null = null;
-
-export async function login(clientId: string): Promise<GoogleCredential> {
-    await ensureInitialized(clientId);
-
-    return new Promise((resolve, reject) => {
-        pendingResolve = resolve;
-        pendingReject = reject;
-
-        codeClient.requestCode();
-    });
-}
-
-async function ensureInitialized(clientId: string): Promise<void> {
-    if (GoogleWebAuth)
-        return;
-
+export async function login(clientId: string, signal?: AbortSignal): Promise<GoogleCredential> {
     await loadGoogleSdk();
+    signal?.throwIfAborted();
 
-    codeClient = google.accounts.oauth2.initCodeClient({
-        client_id: clientId,
-        scope: "openid email profile",
-        ux_mode: "popup",
-        callback: handleCodeResponse,
+    // A late callback from a cancelled popup must never complete a subsequent attempt.
+    return new Promise((resolve, reject) => {
+        const client = google.accounts.oauth2.initCodeClient({
+            client_id: clientId,
+            scope: 'openid email profile',
+            ux_mode: 'popup',
+            callback: response => {
+                if (response.error || !response.code) {
+                    reject(new GooglePopupError('Google didn’t finish signing you in.'));
+                } else {
+                    resolve({ authorizationCode: response.code });
+                }
+            },
+            error_callback: error => {
+                const message = {
+                    popup_closed: 'The Google window closed before sign-in finished.',
+                    popup_failed_to_open: 'Allow pop-ups for Pulse, then try again.',
+                    unknown: 'Google couldn’t open the sign-in window.'
+                }[error.type];
+                reject(new GooglePopupError(message));
+            }
+        });
+        client.requestCode();
     });
-
-    GoogleWebAuth = true;
-}
-
-function handleCodeResponse(response: google.accounts.oauth2.CodeResponse) {
-    if (response.error) {
-        pendingReject?.(new Error(response.error));
-    } else if (!response.code) {
-        pendingReject?.(new Error("No authorization code returned."));
-    } else {
-        pendingResolve?.({ authorizationCode: response.code });
-    }
-
-    pendingResolve = null;
-    pendingReject = null;
 }
 
 function loadGoogleSdk(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        if (window.google?.accounts?.oauth2) {
-            resolve();
-            return;
-        }
-
-        const script = document.createElement("script");
-        script.src = "https://accounts.google.com/gsi/client";
+    if (window.google?.accounts?.oauth2) return Promise.resolve();
+    sdk ??= new Promise<void>((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
         script.async = true;
-        script.defer = true;
-
         script.onload = () => resolve();
-        script.onerror = () => reject(new Error("Failed to load Google Identity Services."));
-
+        script.onerror = () => {
+            script.remove();
+            sdk = undefined;
+            reject(new GooglePopupError('Couldn’t load Google sign-in. Check your connection and try again.'));
+        };
         document.head.appendChild(script);
     });
+    return sdk;
 }

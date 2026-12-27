@@ -1,0 +1,95 @@
+.settings-dialog {
+    width: min(87vw, 338px);
+    box-sizing: border-box;
+    border: 0;
+    padding: 28px 22px 22px;
+    border-radius: 24px;
+    color: #392f29;
+    background: #fffbf6;
+    box-shadow: 0 16px 42px #161e1b30;
+    text-align: center;
+    font: 600 14px Manrope, sans-serif;
+}
+
+.settings-dialog::backdrop {
+    background: #161e1b66;
+    backdrop-filter: blur(3px);
+}
+
+.settings-dialog h2 {
+    margin: 0 0 10px;
+    font-size: 21px;
+    letter-spacing: -.6px;
+}
+
+.settings-dialog p {
+    color: #79685c;
+    line-height: 1.6;
+    margin: 0 0 22px;
+    overflow-wrap: anywhere;
+}
+
+.settings-dialog .dialog-mark {
+    display: grid;
+    place-items: center;
+    margin: 0 auto 17px;
+    border-radius: 50%;
+    width: 58px;
+    height: 58px;
+    font-size: 28px;
+    color: #9b492d;
+    background: #f9e5d5;
+}
+
+.settings-dialog .error {
+    background: #fbe1d5;
+    color: #a34a32;
+}
+
+.settings-dialog .success {
+    color: #3c7155;
+    background: #deefdf;
+}
+
+.settings-dialog input,
+.settings-dialog button {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 46px;
+    font: inherit;
+    border-radius: 13px;
+}
+
+.settings-dialog input {
+    margin: 16px 0;
+    padding: 10px 12px;
+    font-size: 16px;
+    border: 1px solid #dcccc0;
+}
+
+.settings-dialog button {
+    border: 0;
+    color: #9b492d;
+    background: #f9e5d5;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.settings-dialog .primary {
+    color: white;
+    background: #9b492d;
+}
+
+.settings-dialog button + button {
+    background: transparent;
+    margin-top: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .settings-dialog[open] { animation: settings-enter .18s ease-out; }
+    .settings-dialog .busy i { animation: settings-spin .8s linear infinite; }
+}
+
+@keyframes settings-spin { to { transform: rotate(1turn); } }
+@keyframes settings-enter { from { transform: translateY(12px); opacity: 0; } }

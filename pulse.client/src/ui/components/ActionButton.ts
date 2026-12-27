@@ -35,6 +35,7 @@ export class ActionButton extends Component<ActionButtonModel> {
         this.root.className = "action-button";
 
         this.icon = document.createElement("i");
+        this.icon.setAttribute("aria-hidden", "true");
         
         this.label = document.createElement("span");
 

@@ -22,7 +22,7 @@ export class GoogleAuthProvider implements AuthProvider {
         this.api = api;
     }
 
-    async login() : Promise<LoginResponse> {
+    async login(signal?: AbortSignal): Promise<LoginResponse> {
 
         let googleCredential:GoogleCredential = { }
 
@@ -39,12 +39,13 @@ export class GoogleAuthProvider implements AuthProvider {
                 googleCredential = await GoogleiOSAuth.login(clientId);
                 break;
             case "web":
-                googleCredential = await GoogleWebAuth.login(clientId);
+                googleCredential = await GoogleWebAuth.login(clientId, signal);
                 break;
             default:
                 throw new Error(`Google login not supported on ${this.userPlatform}`);
         }
 
+        signal?.throwIfAborted();
         return await this.completeGoogleLogin(googleCredential);
     }
 

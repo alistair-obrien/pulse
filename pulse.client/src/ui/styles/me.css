@@ -1,0 +1,188 @@
+.me-screen {
+    --me-accent: #39624e;
+    --me-muted: #616e63;
+    --me-pale: #e7eee3;
+    height: 100%;
+    overflow-y: auto;
+    color: #25342a;
+    background: #f5f3eb;
+    font: 650 14px Manrope, sans-serif;
+}
+
+.me-screen button {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 46px;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+    letter-spacing: -.25px;
+    color: inherit;
+    border: none;
+    background: transparent;
+}
+
+.me-screen button:focus-visible { outline: 3px solid var(--accent-primary); }
+.me-screen button:hover { filter: brightness(.95); }
+.me-screen i { font-size: 18px; }
+
+.me-screen header {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: clamp(180px, 25dvh, 232px);
+    padding: 20px 6% 42px;
+    color: white;
+    background:
+        linear-gradient(90deg, #142e27a6, transparent 80%),
+        linear-gradient(0deg, #15382df0, transparent 64%),
+        url('../assets/me-landscape.svg') center / cover;
+}
+
+.me-screen h2 {
+    margin: 0;
+    font-weight: 800;
+    font-size: 26px;
+    letter-spacing: -1px;
+}
+
+.me-profile .me-avatar,
+.me-profile > i,
+.me-group i:first-child {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+}
+
+.me-profile .me-avatar {
+    width: 54px;
+    height: 54px;
+    background: #f6efdc;
+    color: #345643;
+    font-size: 24px;
+    border: 2px solid #fffffff0;
+    box-shadow: 0 0 0 3px #ffffff25;
+    overflow: hidden;
+}
+
+.me-avatar img { width: 54px; height: 54px; object-fit: cover; }
+.me-avatar i { font-size: 26px; }
+.me-identity { min-width: 0; text-align: left; }
+
+.me-identity strong {
+    display: block;
+    font-size: 19px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.me-identity small {
+    display: block;
+    margin-top: 3px;
+    font-weight: 550;
+    color: #f2f4e7;
+}
+
+.me-profile > i {
+    margin-left: auto;
+    background: #fff3;
+    width: 36px;
+    height: 36px;
+}
+
+.me-menu { padding: 0 5% 18px; }
+
+.me-menu .me-account {
+    position: relative;
+    margin-top: -23px;
+    background: white;
+    border-radius: 24px;
+    box-shadow: 0 5px 12px #2b3a2712;
+    justify-content: center;
+    font-weight: 750;
+}
+
+.me-menu h3 {
+    margin: 18px 5px 9px;
+    font-size: 11px;
+    color: var(--me-muted);
+    text-transform: uppercase;
+    letter-spacing: 1.45px;
+}
+
+.me-menu section:last-child { margin-top: 16px; }
+
+.me-group {
+    padding: 0 14px;
+    border: 1px solid #e6e6dc;
+    background: #fffefa;
+    border-radius: 17px;
+    box-shadow: 0 2px 4px #403b2d05;
+}
+
+.me-group button { min-height: 54px; text-align: left; }
+.me-group button + button { border-top: 1px solid #e9eae2; }
+
+.me-group i:first-child {
+    border-radius: 10px;
+    color: var(--me-accent);
+    background: var(--me-pale);
+    width: 32px;
+    height: 32px;
+}
+
+.me-group i:last-child { margin-left: -6px; color: var(--me-muted); }
+
+.me-group span {
+    margin-left: auto;
+    color: var(--me-muted);
+    font-size: 12px;
+    font-weight: 550;
+}
+
+.me-switch {
+    flex: none;
+    width: 39px;
+    height: 23px;
+    border-radius: 15px;
+    background: #c8cec8;
+}
+
+.me-switch::before {
+    content: '';
+    display: block;
+    margin: 3px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 4px #31432b20;
+}
+
+.me-group [aria-checked=true] .me-switch { background: var(--me-accent); }
+.me-group [aria-checked=true] .me-switch::before { transform: translateX(16px); }
+
+.app:has(.me-screen.active) .footer {
+    background: #fffdf8;
+    border: 0;
+    border-top: 1px solid #e9eae2;
+    color: #616e63;
+}
+
+.app:has(.me-screen.active) .footer-inner { padding-block: 2px; }
+.app:has(.me-screen.active) .footer .action-button i { color: inherit; }
+.app:has(.me-screen.active) .footer .action-button:last-child {
+    color: #39624e;
+    font-weight: 700;
+}
+
+.app:has(.me-screen.active) .footer .action-button:last-child i {
+    background: #e7eee3;
+    border-radius: 15px;
+    padding: 0 15px;
+}

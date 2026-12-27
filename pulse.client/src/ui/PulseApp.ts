@@ -47,7 +47,6 @@ export class PulseApp {
     private readonly contextMenu : ContextMenu;
 
     private splashEnabled: boolean;
-    private showDebugVersionAnnotation: boolean;
 
     private readonly myDayController: MyDayController;
     private readonly journeyController: JourneyController;
@@ -55,7 +54,6 @@ export class PulseApp {
 
     constructor(appConfig:PulseAppConfig) {
         this.splashEnabled = appConfig.splashEnabled;
-        this.showDebugVersionAnnotation = appConfig.showDebugVersionAnnotation;
             
         // >>> User Session <<<
         const userSession:UserSession = new UserSession(appConfig);
@@ -110,7 +108,12 @@ export class PulseApp {
 
             imageService: imageService
         });
-        this.meController = new MeController({ 
+        this.version_tag = new VersionTag(appConfig);
+        this.meController = new MeController({
+            config: appConfig,
+            setVersionVisibility: show => {
+                this.version_tag.root.style.display = show ? '' : 'none';
+            },
             userSession: userSession,
             imageService: imageService,
             authService: authService, 
@@ -168,22 +171,16 @@ export class PulseApp {
 
         app.append(footer.root);
 
-        this.version_tag = new VersionTag(appConfig);
         app.append(this.version_tag.root);
-        this.setVersionVisibility(this.showDebugVersionAnnotation);
 
         // >>> Generic Context Menu <<<
         this.contextMenu = new ContextMenu();
         document.body.append(this.contextMenu.root)
 
-        // >>> For Detetcing Keyboard State in CSS <<<
-        Keyboard.addListener('keyboardWillShow', () => {
-            document.body.classList.add('keyboard-open');
-        });
-
-        Keyboard.addListener('keyboardWillHide', () => {
-            document.body.classList.remove('keyboard-open');
-        });
+        if (appConfig.platform !== 'web') {
+            Keyboard.addListener('keyboardWillShow', () => document.body.classList.add('keyboard-open'));
+            Keyboard.addListener('keyboardWillHide', () => document.body.classList.remove('keyboard-open'));
+        }
     }
 
     async start() {
@@ -212,11 +209,6 @@ export class PulseApp {
     openMyDayAtDate(date: string) {
         this.myDayController.transitionToDate(fromDateKey(date), "left");
         this.changeScreen(this.myDayController.screen)
-    }
-
-    setVersionVisibility(value:boolean) {
-        this.showDebugVersionAnnotation = value;
-        // TODO: actually disable it
     }
 
     openContextMenu(model: ContextMenuModel) {

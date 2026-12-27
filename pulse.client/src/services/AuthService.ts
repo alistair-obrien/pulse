@@ -5,7 +5,7 @@ import type { UserSession } from "../UserSession";
 // TODO
 export interface AuthProvider {
     readonly providerName: string;
-    login():Promise<LoginResponse>;
+    login(signal?: AbortSignal): Promise<LoginResponse>;
 }
 
 interface AuthState {
@@ -46,11 +46,12 @@ export class AuthService {
         return this.currentSession !== null && Date.now() < this.currentSession.expiresAtUtc;
     }
 
-    async login(authProviderName:string) {
+    async login(authProviderName: string, signal?: AbortSignal) {
         
         const provider = this.providerLookup[authProviderName];
 
-        const response = await provider.login();
+        const response = await provider.login(signal);
+        signal?.throwIfAborted();
         this.currentSession = {
             accessToken: response.accessToken,
             refreshToken: response.refreshToken,
