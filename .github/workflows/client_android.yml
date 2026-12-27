@@ -133,6 +133,7 @@ jobs:
         run: |
           ./gradlew publishProductionReleaseBundle \
             --track=internal \
+            -PcheckForUpdates=${{ github.ref_name == 'development' }} \
             -PversionCode="$ANDROID_PLAYSTORE_VERSION"
 
       - name: Save Android version

@@ -4,4 +4,6 @@
     <string name="title_activity_main">pulse</string>
     <string name="package_name">com.pixeldust.pulse</string>
     <string name="custom_url_scheme">com.pixeldust.pulse</string>
+    <string name="update_available">A new dev build of Pulse is available on Google Play.</string>
+    <string name="update">Update</string>
 </resources>
