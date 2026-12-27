@@ -91,6 +91,7 @@ export class PulseApp {
         
         // >>> Controllers <<<
         this.journeyController = new JourneyController({
+            cloudSyncService,
             userSession: userSession, 
             authService: authService, 
             api: api,

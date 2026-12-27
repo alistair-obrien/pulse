@@ -1,3 +1,24 @@
+.journey-header {
+    position: relative;
+    flex: none;
+    height: clamp(106px, 15dvh, 146px);
+    --hero-area-visible-height: 100%;
+    --hero-area-total-height: 100%;
+}
+
+.shared-journey-entry .snapshot {
+    aspect-ratio: 2.1;
+}
+
+.shared-journey-entry .shared-stats {
+    flex-wrap: wrap;
+}
+
+.shared-journey-entry .header-row h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 /* >>> JOURNEY CARDS <<< */
 .shared-journey-entry .header-row {
     display: flex;
@@ -7,31 +28,64 @@
     gap: 8px;
 }
 
-.shared-journey-entry .footer-action-buttons-row {
-    display: flex;
-    flex-direction: row;
-}
-
-
-/* >>> DATE <<< */
-.journey-date-separator {
+.journey-filter {
     display: flex;
     align-items: center;
-    gap: 12px;
-
-    margin: 8px 0;
-
-    color: var(--primary-text-light);
-    font-size: medium;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin: 0 5px 2px;
+    padding: 3px;
+    background: var(--surface-gradient);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--card-shadow);
 }
 
-.journey-date-separator::before,
-.journey-date-separator::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: var(--primary-text-light-muted);
+.journey-filter .action-button {
+    min-height: 38px;
+    flex-direction: row;
+    width: auto;
+    justify-content: center;
+    padding: 0 clamp(7px, 3vw, 14px);
+    color: var(--secondary-text);
+    font: 700 13px Manrope;
+    border-radius: 6px;
+}
+
+.journey-filter button[aria-pressed="true"] {
+    background: var(--accent-secondary);
+    color: var(--surface);
+}
+
+.journey-filter button i,
+.journey-filter button:hover i {
+    color: inherit;
+    font-size: 17px;
+}
+
+.journey-filter button span {
+    font-size: inherit;
+}
+
+.journey-filter > span {
+    margin: 0 9px 0 auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--secondary-text);
+}
+
+.shared-journey-entry .card > h3,
+.shared-journey-entry .card > .action-button {
+    color: var(--primary-text-muted);
+}
+
+.shared-journey-entry .card > .action-button {
+    flex-direction: row;
+    justify-content: center;
+    min-height: 44px;
+    font: 700 15px Manrope;
+}
+
+.shared-journey-entry .card > .action-button i {
+    color: var(--accent-secondary);
 }

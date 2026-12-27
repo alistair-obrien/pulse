@@ -5,34 +5,32 @@ import { JourneyStepCard, JourneyStepCardModel } from "./JourneyStepCard";
 export class JourneyStepGroupModel extends ComponentModel<JourneyStepGroup> {
     component = JourneyStepGroup;
 
-    date:string;
+    label:string;
     journeyStepCards:JourneyStepCardModel[] = []
 
-    constructor(args: { date:string }) {
+    constructor(args: { label:string }) {
         super();
-        this.date = args.date;
+        this.label = args.label;
     }
 }
 
 export class JourneyStepGroup extends Component<JourneyStepGroupModel> {
-    private readonly separator: HTMLDivElement;
     private readonly journeysContainer: Div;
     private journeyStepCards: JourneyStepCard[] = [];
 
     constructor() {
         super();
 
-        this.separator = document.createElement("div");
-        this.separator.className = "journey-date-separator";
-        this.root.append(this.separator);
-
         this.journeysContainer = new Div();
         this.root.append(this.journeysContainer.root);
     }
 
-    protected render(): void {
-        this.separator.textContent = this.model.date;
+    updateLike(card: JourneyStepCardModel) {
+        const index = this.model.journeyStepCards.indexOf(card);
+        this.journeyStepCards[index]?.updateLike();
+    }
 
+    protected render(): void {
         this.journeysContainer.root.replaceChildren(); // Clear
         this.journeyStepCards = [];
 

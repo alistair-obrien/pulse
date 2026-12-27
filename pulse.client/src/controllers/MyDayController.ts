@@ -125,7 +125,7 @@ export class MyDayController {
 
         const snapshots = [
             ...this.userSession.metrics.resolveMetric(
-                this.model.selectedDateKey,
+                newDateKey,
                 MetricTypeIds.Snapshots
             )
         ];
@@ -155,10 +155,12 @@ export class MyDayController {
                 publishButtonModel: new PublishButtonModel( 
                     {
                         published: published,
-                        onClick: async () => { 
-                            await this.publishAction(published); 
-                            await this.refresh(); 
-                        }
+                        onClick: () => this.journeyController.publish({
+                            dateKey: newDateKey,
+                            previous: journeyStep,
+                            dialog: this.screen.dialog,
+                            onSaved: () => this.refreshIfDate(newDate)
+                        })
                     }
                 ), 
                 dateRowModel: new DateRowModel({
@@ -504,11 +506,6 @@ export class MyDayController {
         );
 
         return syncedAPICount;
-    }
-
-    async publishAction(published:boolean) {
-        await this.journeyController.publish(this.model!.selectedDate); 
-        // await Toast.show({ text: "Published!", duration: "short", position: "bottom" });
     }
 
     async copyAsTextToClipboard() {

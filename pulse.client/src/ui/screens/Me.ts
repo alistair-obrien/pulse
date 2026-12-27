@@ -59,7 +59,7 @@ export class MeScreen extends Component<MeScreenModel> {
 
 export class MeScreenModel extends ComponentModel<MeScreen> {
     readonly component = MeScreen;
-    readonly menu = new DivModel({ className: "me-menu" });
+    readonly menu = new DivModel({ className: "me-menu setting-list" });
     readonly displayName: string;
     readonly profileImage?: ProfileThumbnailModel;
     readonly signedIn: boolean;
