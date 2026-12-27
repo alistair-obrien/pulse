@@ -5,11 +5,10 @@ import type { SnapshotData } from "./SnapshotData";
 
 export interface Moment extends SnapshotData {
     date: DateKey;
-    reflection: string;
 }
 
 const reportStats = ["height", "weight", "bodyFat", "visceralFat", "calories", "protein",
-    "carbs", "fat", "sleep", "steps", "distance", "workouts"] as const;
+    "carbs", "fat", "sleep", "restingHeartRate", "steps", "distance", "workouts"] as const;
 export type StatId = typeof reportStats[number];
 
 export type ReportStats = Partial<Record<StatId, {
@@ -25,12 +24,21 @@ export type ReportInput = "height" | "weight" | "bodyFat" | "visceralFat" | "dis
 export interface ReportReflection {
     text: string;
     intention: string;
+    momentDates?: DateKey[];
     inputs?: Partial<Record<ReportInput, number>>;
+}
+
+export interface ReflectionEntry {
+    date: DateKey;
+    text: string;
+    imageUrl?: string;
 }
 
 export interface PeriodSummary {
     period: ReportPeriod;
-    reflections: { date: DateKey; text: string }[];
+    reflections: ReflectionEntry[];
+    months: { date: DateKey; values: DayValues }[];
+    distance: number;
     date: DateKey;
     moments: Moment[];
     steps: number;
@@ -67,72 +75,131 @@ export function buildSummary(date: DateKey, period: ReportPeriod, metrics: Metri
     for (const key of Object.keys(cloud ?? {})) recorded.add(key);
     for (const key of Object.keys(device ?? {})) recorded.add(key);
     const dates = [...recorded].filter(key => key >= previousDate && key < next && key <= today).sort();
-    let steps = 0;
+    const trend: PeriodSummary["months"] = [];
+    const first = fromDateKey(date);
+    for (let i = 0; i < months; i++) {
+        const key = toDateKey(new Date(first.getFullYear(), first.getMonth() + i, 1));
+        trend.push({ date: key, values: {} });
+        if (period === "quarter" || (period === "year" && i % 3 === 0)) {
+            const entry = read(key, period === "year" ? "QuarterlyReflection" : "MonthlyReflection");
+            reflections.push({ date: key, text: reflectionText(entry) });
+        }
+    }
 
-    function summarize(first: DateKey) {
-        const until = first === date ? next : date;
-        let photoMonth = -1;
+    function read<K extends keyof MetricTypes>(key: DateKey, id: K): MetricTypes[K] {
+        return metrics.getMetricToUpload(key, id) ?? cloud?.[key]?.[id] ?? metrics.resolveMetric(key, id);
+    }
+
+    // Accumulate from logged days, so short and partially logged months have the right weight.
+    let steps = 0;
+    let distance = 0;
+    function summarize(start: DateKey, current: boolean) {
         const values: DayValues = {};
         const counts: DayValues = {};
-
-        function add(id: StatId, value?: number) {
-            if (value == null || !Number.isFinite(value) || value < 0) return;
-            values[id] = (values[id] ?? 0) + value;
-            counts[id] = (counts[id] ?? 0) + 1;
-        }
+        const base = fromDateKey(start);
+        const points = current ? trend.map(month => month.values) : trend.map((): DayValues => ({}));
+        const monthCounts = trend.map((): DayValues => ({}));
+        let photoMonth = -1;
 
         for (const key of dates) {
-            if (key < first || key >= until) continue;
-            function read<K extends keyof MetricTypes>(id: K): MetricTypes[K] {
-                return metrics.getMetricToUpload(key, id) ?? cloud?.[key]?.[id] ?? metrics.resolveMetric(key, id);
+            if ((key >= date) !== current) continue;
+            const health = device?.[key];
+            const day = fromDateKey(key);
+            const index = day.getMonth() - base.getMonth();
+            const point = points[index];
+
+            function add(id: StatId, value?: number) {
+                if (value == null || !Number.isFinite(value) || value < 0) return;
+                values[id] = (values[id] ?? 0) + value;
+                counts[id] = (counts[id] ?? 0) + 1;
+                point[id] = (point[id] ?? 0) + value;
+                const logged = monthCounts[index];
+                logged[id] = (logged[id] ?? 0) + 1;
             }
 
-            const health = device?.[key];
-            const weight = health?.weight ?? read("Weight");
+            const weight = health?.weight ?? read(key, "Weight");
             if (weight > 0) {
-                values.weight = weight;
-                if (first === date && readings.weight && key > readings.weight.date) delete readings.weight;
+                point.weight = weight;
+                if (current && readings.weight && key > readings.weight.date) delete readings.weight;
             }
-            if (health?.height) values.height = health.height;
-            if (health?.bodyFat) values.bodyFat = health.bodyFat;
+            if (health?.height) point.height = health.height;
+            if (health?.bodyFat) point.bodyFat = health.bodyFat;
 
             // Daily metrics use zero for missing data. Health Connect can report an explicit zero.
-            add("steps", health?.steps ?? (read("Steps") || undefined));
+            add("steps", health?.steps ?? (read(key, "Steps") || undefined));
             add("distance", health?.distance);
-            add("workouts", health?.workouts ?? (read("Activities").length || undefined));
-            add("sleep", health?.sleep ?? (read("Sleep").reduce((total, log) => total + log.sleepHours, 0) || undefined));
-            add("calories", health?.calories ?? (read("Nutrition_Calories") || undefined));
-            add("protein", health?.protein ?? (read("Nutrition_Protein") || undefined));
-            add("carbs", health?.carbs ?? (read("Nutrition_Carbs") || undefined));
-            add("fat", health?.fat ?? (read("Nutrition_Fat") || undefined));
+            add("restingHeartRate", health?.restingHeartRate ?? (read(key, "RestingHeartRate") || undefined));
+            add("workouts", health?.workouts ?? (read(key, "Activities").length || undefined));
+            add("sleep", health?.sleep ?? (read(key, "Sleep").reduce((total, log) => total + log.sleepHours, 0) || undefined));
+            add("calories", health?.calories ?? (read(key, "Nutrition_Calories") || undefined));
+            add("protein", health?.protein ?? (read(key, "Nutrition_Protein") || undefined));
+            add("carbs", health?.carbs ?? (read(key, "Nutrition_Carbs") || undefined));
+            add("fat", health?.fat ?? (read(key, "Nutrition_Fat") || undefined));
 
-            if (first === date) {
-                const day = fromDateKey(key);
-                if (period !== "month" && day.getDate() === 1) {
-                    const text = reflectionText(read("MonthlyReflection"));
-                    if (text) reflections.push({ date: key, text });
-                }
-                if (period === "month" || day.getMonth() !== photoMonth) {
-                    for (const snapshot of read("Snapshots")) {
-                        if (!snapshot.imageUrl) continue;
-                        moments.push({ date: key, imageUrl: snapshot.imageUrl, reflection: read("Reflection") });
-                        photoMonth = day.getMonth();
-                        if (period !== "month") break;
-                    }
+            if (!current || (period !== "month" && index === photoMonth)) continue;
+            const text = period === "month" ? read(key, "Reflection") : "";
+            const photos = read(key, "Snapshots").filter(photo => photo.imageUrl);
+            if (period === "month" && (text.trim() || photos.length))
+                reflections.push({ date: key, text, imageUrl: photos[0]?.imageUrl });
+            for (const { imageUrl } of photos) {
+                moments.push({ date: key, imageUrl });
+                if (period !== "month") {
+                    const entry = reflections[period === "year" ? Math.floor(index / 3) : index];
+                    entry.imageUrl ??= imageUrl;
+                    photoMonth = index;
+                    break;
                 }
             }
         }
 
-        if (first === date) steps = values.steps ?? 0;
-        for (const id of Object.keys(counts) as StatId[]) {
-            if (id !== "workouts") values[id] = values[id]! / counts[id]!;
+        function average(result: DayValues, logged: DayValues) {
+            for (const id of Object.keys(logged) as StatId[]) {
+                if (id !== "workouts") result[id] = result[id]! / logged[id]!;
+            }
         }
+
+        let manualDistance = false;
+        points.forEach((point, i) => {
+            const key = toDateKey(new Date(base.getFullYear(), base.getMonth() + i, 1));
+            if (key > today) return;
+            const inputs = period === "month" ? undefined : read(key, "MonthlyReflection").inputs;
+            if (inputs?.distance != null) {
+                // Prefer an edited monthly average. Do not infer a measured distance total from it.
+                const end = new Date(base.getFullYear(), base.getMonth() + i + 1, 0);
+                const days = toDateKey(end) > today ? fromDateKey(today).getDate() : end.getDate();
+                counts.distance = (counts.distance ?? 0) - (monthCounts[i].distance ?? 0) + days;
+                values.distance = (values.distance ?? 0) - (point.distance ?? 0) + inputs.distance * days;
+                monthCounts[i].distance = days;
+                point.distance = inputs.distance * days;
+                manualDistance = true;
+            }
+            average(point, monthCounts[i]);
+            for (const id of ["weight", "bodyFat", "visceralFat", "height"] as const) {
+                if (inputs?.[id] != null) {
+                    point[id] = inputs[id];
+                    if (current && id !== "visceralFat" && (readings[id]?.date ?? "").slice(0, 7) <= key.slice(0, 7))
+                        delete readings[id];
+                }
+                if (point[id] != null) values[id] = point[id];
+            }
+        });
+        if (current) {
+            steps = values.steps ?? 0;
+            if (!manualDistance) distance = values.distance ?? 0;
+        }
+        average(values, counts);
         return values;
     }
 
-    const previous = summarize(previousDate);
-    const values = summarize(date);
-    return { date, period, reflections, moments, steps, values, previous, previousInputs, offline, readings };
+    const previous = summarize(previousDate, false);
+    const values = summarize(date, true);
+    return { date, period, reflections, moments, months: trend, steps, distance, values, previous, previousInputs, offline, readings };
+}
+
+export function roundedStat(id: StatId, value: number) {
+    const scale = id === "sleep" ? 60 : id === "distance" ? 100 :
+        ["height", "weight", "bodyFat", "visceralFat"].includes(id) ? 10 : 1;
+    return Math.round(value * scale) / scale;
 }
 
 export function reportValues(summary: PeriodSummary, reflection: ReportReflection): ReportStats {
@@ -147,14 +214,12 @@ export function reportValues(summary: PeriodSummary, reflection: ReportReflectio
         const prior = previous[id];
         const goal = id === "calories" ? inputs?.calorieGoal : id === "protein" ? inputs?.proteinGoal : undefined;
         // Share only the precision shown in the report, including whole minutes of sleep.
-        const scale = id === "sleep" ? 60 : id === "distance" ? 100 :
-            ["height", "weight", "bodyFat", "visceralFat"].includes(id) ? 10 : 1;
-        const rounded = Math.round(value * scale);
+        const rounded = roundedStat(id, value);
         report[id] = {
-            value: rounded / scale,
+            value: rounded,
             goal: goal == null ? undefined : Math.round(goal),
             change: prior == null || (id === "height" && !inputs?.height && !summary.values.height)
-                ? undefined : (rounded - Math.round(prior * scale)) / scale
+                ? undefined : roundedStat(id, rounded - roundedStat(id, prior))
         };
     }
     return report;

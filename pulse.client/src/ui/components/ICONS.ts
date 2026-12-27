@@ -54,6 +54,7 @@ export const ICONS = {
 
     // Cards
     Reflection: "ri-quill-pen-fill",
+    Intention: "ri-arrow-right-up-line",
     Recovery: "ri-seedling-fill",
     Nutrition: "ri-restaurant-fill",
     Body: "ri-scales-2-line",

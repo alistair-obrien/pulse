@@ -254,10 +254,14 @@ class HealthConnectPlugin : Plugin() {
         val days = mutableMapOf<LocalDate, JSObject>()
         fun day(time: Instant) = days.getOrPut(time.atZone(zone).toLocalDate()) { JSObject() }
 
-        // Reports need the latest reading. Backfill needs a reading for each recorded day.
+        // Trends need readings throughout the period. A single month only needs the latest.
         suspend fun <T : Record> measurements(type: KClass<T>): List<T> {
             if (!canRead(type)) return emptyList()
             if (backfill) return readRecords(type, start, end)
+            if (months > 1) {
+                val records = readRecords(type, start, end)
+                if (records.isNotEmpty()) return records
+            }
             return client.readRecords(ReadRecordsRequest(
                 type, TimeRangeFilter.before(minOf(end, Instant.now())), ascendingOrder = false, pageSize = 1
             )).records
@@ -277,6 +281,7 @@ class HealthConnectPlugin : Plugin() {
 
         val metrics = mutableSetOf<AggregateMetric<*>>()
         if (canRead(StepsRecord::class)) metrics.add(StepsRecord.COUNT_TOTAL)
+        if (canRead(RestingHeartRateRecord::class)) metrics.add(RestingHeartRateRecord.BPM_AVG)
         if (canRead(DistanceRecord::class)) metrics.add(DistanceRecord.DISTANCE_TOTAL)
         if (canRead(NutritionRecord::class)) metrics.addAll(listOf(
             NutritionRecord.ENERGY_TOTAL, NutritionRecord.PROTEIN_TOTAL,
@@ -290,6 +295,7 @@ class HealthConnectPlugin : Plugin() {
                 val result = bucket.result
                 days[bucket.startTime.toLocalDate()] = JSObject().apply {
                     result[StepsRecord.COUNT_TOTAL]?.let { put("steps", it) }
+                    result[RestingHeartRateRecord.BPM_AVG]?.let { put("restingHeartRate", it) }
                     result[DistanceRecord.DISTANCE_TOTAL]?.let { put("distance", it.inKilometers) }
                     result[NutritionRecord.ENERGY_TOTAL]?.let { put("calories", it.inKilocalories) }
                     result[NutritionRecord.PROTEIN_TOTAL]?.let { put("protein", it.inGrams) }

@@ -162,7 +162,7 @@ public class JourneyStepsController : PulseController
         if (report != null && report.Any(pair =>
             pair.Value == null || pair.Value.value < 0 ||
             pair.Key is not ("height" or "weight" or "bodyFat" or "visceralFat" or
-                "calories" or "protein" or "carbs" or "fat" or "sleep" or
+                "calories" or "protein" or "carbs" or "fat" or "sleep" or "restingHeartRate" or
                 "steps" or "distance" or "workouts")))
             return BadRequest("Invalid report stat.");
 

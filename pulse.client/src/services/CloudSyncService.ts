@@ -17,6 +17,8 @@ export class CloudSyncService {
     private readonly userSession:UserSession;
     private readonly authService:AuthService;
     private readonly api:API;
+    private readonly reportTimers = new Map<string, number>();
+    private readonly reportSaves = new Map<string, Promise<void>>();
 
     constructor(userSession:UserSession, authService:AuthService, api:API) {
         this.userSession = userSession;
@@ -31,23 +33,60 @@ export class CloudSyncService {
     async loadReport(date: DateUtils.DateKey, period: DateUtils.ReportPeriod) {
         const metrics = this.userSession.metrics;
         if (!this.isAvailable()) return undefined;
+        const id = DateUtils.periods[period].reflection;
+        const keys = [DateUtils.previousPeriod(date, period), date];
+        const before = keys.map(key => metrics.resolveMetric(key, id));
         const cloud = await this.api.getReport(date, period);
         if (!cloud) throw new Error("Report not available");
-        const id = DateUtils.periods[period].reflection;
-        for (const key of [DateUtils.previousPeriod(date, period), date]) {
+        for (const [index, key] of keys.entries()) {
             const reflection = cloud[key]?.[id];
-            if (reflection) metrics.setCloudMetric(key, id, reflection);
+            if (reflection && !metrics.getMetricToUpload(key, id) && before[index] === metrics.resolveMetric(key, id))
+                metrics.setCloudMetric(key, id, reflection);
         }
+        if (metrics === this.userSession.metrics && metrics.getMetricToUpload(date, id))
+            this.scheduleReportSave(date, period);
         return cloud;
+    }
+
+    scheduleReportSave(date: DateUtils.DateKey, period: DateUtils.ReportPeriod) {
+        if (!this.isAvailable()) return;
+        const metrics = this.userSession.metrics;
+        const key = period + date;
+        window.clearTimeout(this.reportTimers.get(key));
+        this.reportTimers.set(key, window.setTimeout(() => {
+            this.reportTimers.delete(key);
+            if (metrics !== this.userSession.metrics) return;
+            const draft = metrics.getMetricToUpload(date, DateUtils.periods[period].reflection);
+            if (draft) void this.saveReport(date, period, draft).catch(() => {
+                // The local edit stays pending and is retried when this report reopens.
+                console.warn("Report sync pending");
+            });
+        }, 700));
     }
 
     async saveReport(date: DateUtils.DateKey, period: DateUtils.ReportPeriod, reflection: ReportReflection) {
         if (!this.isAvailable()) return;
         const metrics = this.userSession.metrics;
         const id = DateUtils.periods[period].reflection;
-        const saved = await this.api.setMetric(date, id, reflection);
-        if (!saved) throw new Error("Reflection was not saved");
-        metrics.markReportSaved(date, id, reflection);
+        const key = period + date;
+        window.clearTimeout(this.reportTimers.get(key));
+        this.reportTimers.delete(key);
+        // Publishing and typing can overlap. Finish writes for the same draft in order.
+        const previous = this.reportSaves.get(key);
+        const save = async () => {
+            if (previous) await previous.catch(() => {});
+            if (metrics !== this.userSession.metrics || !this.isAvailable()) throw new Error("Session changed");
+            const saved = await this.api.setMetric(date, id, reflection);
+            if (!saved) throw new Error("Reflection was not saved");
+            metrics.markReportSaved(date, id, reflection);
+        };
+        const request = save();
+        this.reportSaves.set(key, request);
+        try {
+            await request;
+        } finally {
+            if (this.reportSaves.get(key) === request) this.reportSaves.delete(key);
+        }
     }
 
     async sync(date: Date): Promise<boolean> {

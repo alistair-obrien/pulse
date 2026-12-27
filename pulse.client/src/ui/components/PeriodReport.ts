@@ -1,10 +1,9 @@
-import type { BodyReadings, ReportInput, ReportReflection, ReportStats, StatId } from "../../models/PeriodSummary";
-import { fromDateKey } from "../../utils/DateUtils";
+import type { ReportInput, ReportReflection, ReportStats, StatId } from "../../models/PeriodSummary";
 import { CardHeader, CardHeaderModel } from "./CardHeader";
 import { Component, ComponentModel } from "./Component";
 import { ICONS } from "./ICONS";
 
-interface Stat {
+export interface Stat {
     id: StatId;
     label: string;
     unit: string;
@@ -28,6 +27,9 @@ export const reportSections: { title: string; emoji: string; iconClass: string; 
     { title: "Sleep", emoji: "😴", iconClass: ICONS.Sleep, stats: [
         { id: "sleep", label: "Avg. sleep", unit: "" }
     ] },
+    { title: "Recovery", emoji: "❤️", iconClass: ICONS.Recovery, stats: [
+        { id: "restingHeartRate", label: "Resting HR", unit: "bpm" }
+    ] },
     { title: "Cardio", emoji: "🫀", iconClass: ICONS.Steps, stats: [
         { id: "steps", label: "Avg. daily steps", unit: "" },
         { id: "distance", label: "Avg. daily distance", unit: "km", edit: "distance", decimals: 2 }
@@ -46,7 +48,7 @@ export function formatStat(stat: Stat, value: number) {
     return number + (stat.unit === "%" ? "%" : stat.unit ? " " + stat.unit : "");
 }
 
-function formatChange(stat: Stat, change: number) {
+export function formatChange(stat: Stat, change: number) {
     if (change === 0) return "No change";
     const value = formatStat(stat, Math.abs(change)).replace(/^0h /, "");
     return (change > 0 ? "↑ " : "↓ ") + (stat.id === "bodyFat" ? value.replace("%", " pp") : value);
@@ -73,92 +75,42 @@ export function formatReport(report: ReportStats, reflection: ReportReflection) 
 export class PeriodReportModel extends ComponentModel<PeriodReport> {
     readonly component = PeriodReport;
     readonly report: ReportStats;
-    readonly inputs?: ReportReflection["inputs"];
-    readonly totalSteps?: number;
-    readonly healthUnavailable?: boolean;
-    readonly readings?: BodyReadings;
-    readonly onEdit?: (key: ReportInput, label: string, unit: string) => void;
 
-    constructor(args: {
-        report: ReportStats;
-        inputs?: ReportReflection["inputs"];
-        totalSteps?: number;
-        healthUnavailable?: boolean;
-        readings?: BodyReadings;
-        onEdit?: (key: ReportInput, label: string, unit: string) => void;
-    }) {
+    constructor(args: { report: ReportStats }) {
         super();
         this.report = args.report;
-        this.inputs = args.inputs;
-        this.totalSteps = args.totalSteps;
-        this.healthUnavailable = args.healthUnavailable;
-        this.readings = args.readings;
-        this.onEdit = args.onEdit;
     }
 }
 
+// Journey contains only the stats explicitly selected for publishing.
 export class PeriodReport extends Component<PeriodReportModel> {
     protected render() {
-        const { report, onEdit, inputs, totalSteps } = this.model;
+        const { report } = this.model;
         this.root.className = "month-report";
         this.root.replaceChildren();
-        if (onEdit) {
-            const note = document.createElement("p");
-            note.className = "report-note";
-            note.textContent = (this.model.healthUnavailable ? "Some Health Connect data couldn’t load. " : "") +
-                "Latest measurements and averages for days with logged data.";
-            this.root.append(note);
-        }
         for (const section of reportSections) {
-            const stats = section.stats.filter(stat => onEdit || report[stat.id]);
+            const stats = section.stats.filter(stat => report[stat.id]);
             if (!stats.length) continue;
             const group = document.createElement("section");
             const header = new CardHeader();
             header.update(new CardHeaderModel(section));
             group.append(header.root);
             for (const stat of stats) {
-                const entry = report[stat.id];
-                const edit = stat.edit;
-                const row = document.createElement(edit && onEdit ? "button" : "div");
+                const entry = report[stat.id]!;
+                const row = document.createElement("div");
                 row.className = "report-row";
                 const label = document.createElement("span");
                 label.textContent = stat.label;
-                if (edit === "height" || edit === "weight" || edit === "bodyFat") {
-                    const reading = this.model.readings?.[edit];
-                    if (reading && !inputs?.[edit]) {
-                        const source = document.createElement("small");
-                        const date = fromDateKey(reading.date).toLocaleDateString("en-GB", {
-                            day: "numeric", month: "short", year: "numeric"
-                        });
-                        source.textContent = entry ? "Health Connect · " + date :
-                            "Last " + formatStat(stat, reading.value) + " · " + date;
-                        label.append(source);
-                    }
-                }
                 const value = document.createElement("strong");
-                value.textContent = entry ? formatStat(stat, entry.value) : "—";
+                value.textContent = formatStat(stat, entry.value);
                 const detail = document.createElement("small");
-                const goal = edit === "calorieGoal" || edit === "proteinGoal";
-                const target = entry?.goal ?? (goal ? inputs?.[edit] : undefined);
-                if (entry?.change != null) detail.textContent = formatChange(stat, entry.change);
-                if (goal && (onEdit || target != null)) {
+                if (entry.change != null) detail.textContent = formatChange(stat, entry.change);
+                if (entry.goal != null) {
                     if (detail.textContent) detail.append(document.createElement("br"));
-                    detail.append(target != null ? "Goal " + formatStat(stat, target) : "Set goal");
-                } else if (!entry && edit && onEdit) detail.textContent = "Add";
-                if (edit && onEdit) {
-                    const name = goal ? (edit === "calorieGoal" ? "Calorie goal" : "Protein goal") : stat.label;
-                    const pencil = document.createElement("i");
-                    pencil.className = ICONS.EditTextField;
-                    detail.append(pencil);
-                    row.onclick = () => onEdit(edit, name, stat.unit);
+                    detail.append("Goal " + formatStat(stat, entry.goal));
                 }
                 row.append(label, value, detail);
                 group.append(row);
-                if (stat.id === "steps" && totalSteps) {
-                    const total = document.createElement("small");
-                    total.textContent = totalSteps.toLocaleString() + " total steps";
-                    group.append(total);
-                }
             }
             this.root.append(group);
         }

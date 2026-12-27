@@ -8,6 +8,7 @@ export class SettingRowModel extends ComponentModel<SettingRow> {
     readonly labelStr: string;
     readonly value: string;
     readonly imageUrl?: string;
+    readonly description?: string;
     readonly isChecked?: () => boolean;
     readonly onClick: () => void;
 
@@ -16,6 +17,7 @@ export class SettingRowModel extends ComponentModel<SettingRow> {
         labelStr: string;
         value?: string;
         imageUrl?: string;
+        description?: string;
         isChecked?: () => boolean;
         onClick: () => void;
     }) {
@@ -24,6 +26,7 @@ export class SettingRowModel extends ComponentModel<SettingRow> {
         this.labelStr = args.labelStr;
         this.value = args.value ?? "";
         this.imageUrl = args.imageUrl;
+        this.description = args.description;
         this.isChecked = args.isChecked;
         this.onClick = args.onClick;
     }
@@ -45,6 +48,12 @@ export class SettingRow extends Component<SettingRowModel> {
     protected render(): void {
         this.icon.className = this.model.iconClass;
         this.label.textContent = this.model.labelStr;
+        if (this.model.description != null) {
+            this.root.classList.add("entry-choice");
+            const description = document.createElement("span");
+            description.textContent = this.model.description;
+            this.label.append(description);
+        }
         this.value.textContent = this.model.value;
         if (this.model.imageUrl) {
             const thumbnail = document.createElement("img");

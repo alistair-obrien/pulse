@@ -30,13 +30,14 @@ namespace Pulse.Api.Controllers
             var first = new DateOnly(date.Year, (date.Month - 1) / months * months + 1, 1);
             var end = first.AddMonths(months);
             var previous = first.AddMonths(-months);
-            string[] ids = [reflection, "Steps", "Sleep", "Activities", "Weight",
+            string[] ids = [reflection, "Steps", "Sleep", "Activities", "Weight", "RestingHeartRate",
                 "Nutrition_Calories", "Nutrition_Protein", "Nutrition_Carbs", "Nutrition_Fat"];
             var range = _db.Metrics.Where(x => x.UserId == UserId && x.Date >= previous && x.Date < end);
             var metrics = await range
-                .Where(x => ids.Contains(x.MetricTypeId) || (x.Date >= first &&
-                    (months == 1 ? x.MetricTypeId == "Reflection" || x.MetricTypeId == "Snapshots"
-                                 : x.MetricTypeId == "MonthlyReflection")))
+                .Where(x => ids.Contains(x.MetricTypeId) ||
+                    (months > 1 && x.MetricTypeId == "MonthlyReflection") ||
+                    (months == 12 && x.Date >= first && x.MetricTypeId == "QuarterlyReflection") ||
+                    (months == 1 && x.Date >= first && (x.MetricTypeId == "Reflection" || x.MetricTypeId == "Snapshots")))
                 .Select(x => new { x.Date, x.MetricTypeId, x.JsonValue })
                 .ToListAsync();
 

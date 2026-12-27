@@ -1,0 +1,131 @@
+.report-section {
+    --ink: #4f7b69;
+    container-type: inline-size;
+    margin: 0 4px 4px;
+    text-align: left;
+    color: var(--primary-text-muted);
+    font: 650 12px/1.4 Manrope, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+
+.report-section.body { --ink: #407985; }
+.report-section.nutrition { --ink: #985e32; }
+.report-section.month {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.month-cell, .graph-name {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    border: none;
+    background: transparent;
+    padding: 0;
+}
+
+button.month-cell, button.graph-name { cursor: pointer; }
+.month-cell {
+    border-top: 1px solid var(--border);
+    padding: 11px 4px;
+}
+
+.month-cell:nth-child(even) { padding-left: 18px; }
+.month-cell:nth-child(even)::before {
+    content: "";
+    position: absolute;
+    inset: 12px auto 12px 0;
+    width: 1px;
+    background: var(--border);
+}
+
+.month-cell:nth-last-child(-n+2) { padding-bottom: 2px; }
+.month-cell strong { font-size: 21px; color: #344339; letter-spacing: -.5px; }
+.report-section small { color: var(--ink); font: 650 11px/1.35 Manrope, sans-serif; }
+.report-section i { font-size: 11px; color: var(--settings-muted); margin-left: 5px; }
+.report-section .height-reading { flex-direction: row; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px; }
+.height-reading strong { font-size: 14px; }
+
+.graph-row, .quarter-axis {
+    display: grid;
+    grid-template-columns: 37% minmax(0, 1fr);
+    align-items: center;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+}
+
+.quarter-axis {
+    grid-template-columns: 37% repeat(3, 1fr);
+    color: var(--settings-muted);
+    font-size: 11px;
+    padding-bottom: 0;
+    text-align: center;
+}
+
+.quarter-axis span:first-child { text-align: left; }
+.quarter-axis + .graph-row { border: none; }
+.graph-name strong { order: 1; font-size: 14px; color: #37493b; }
+.graph-name > small { order: 2; font-size: 10.5px; color: var(--secondary-text); }
+.graph-name .trend-change { color: var(--ink); }
+.graph-name span small { margin-left: 3px; font-size: 10px; color: var(--secondary-text); }
+.graph-row:last-child { padding-bottom: 2px; }
+.graph-data { text-align: center; min-width: 0; }
+.mini-plot {
+    position: relative;
+    color: var(--ink);
+    height: 32px;
+    margin: 0 16.66667% 4px;
+}
+
+.mini-plot svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.mini-plot path {
+    fill: none;
+    stroke: currentColor;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+}
+
+.mini-plot span {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+}
+
+.mini-plot .trend-fill { fill: currentColor; opacity: .09; stroke: none; }
+.mini-plot .point:last-of-type, .mini-plot .point:has(+ .cursor) { background: var(--ink); }
+.chart-values { display: flex; justify-content: space-around; text-align: center; font-size: 11.5px; }
+.chart-values b { width: 33.333%; white-space: nowrap; }
+.year .graph-row { grid-template-columns: 38% minmax(0, 1fr); padding-block: 13px; }
+.year .graph-data { cursor: crosshair; touch-action: pan-y; }
+.year .mini-plot {
+    height: 49px;
+    margin: 0 5px 6px;
+    background: linear-gradient(90deg, transparent 22.6%, var(--border) 22.7%, transparent 23.2%,
+        transparent 49.7%, var(--border) 50%, transparent 50.3%,
+        transparent 76.8%, var(--border) 77.3%, transparent 77.4%);
+}
+
+.year .point { width: 4px; height: 4px; border-width: 1.5px; }
+.year .chart-values { color: var(--settings-muted); font-size: clamp(10px, 3.2cqw, 11.5px); }
+.year .cursor { width: 10px; height: 10px; }
+.year .mini-plot:has(.cursor:not([hidden])) + .chart-values { color: var(--ink); font-weight: 800; }
+
+@container (max-width: 320px) {
+    .month-cell strong { font-size: 18px; }
+    .graph-name { font-size: 11px; }
+    .graph-name strong { font-size: 12px; }
+    .chart-values { font-size: 10px; }
+}
