@@ -217,13 +217,16 @@ namespace Pulse.Infrastructure.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<bool>("Monthly")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "Date")
+                    b.HasIndex("UserId", "Date", "Monthly")
                         .IsUnique();
 
                     b.ToTable("JourneySteps");

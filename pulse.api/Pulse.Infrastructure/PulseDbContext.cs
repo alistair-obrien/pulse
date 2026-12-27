@@ -46,7 +46,8 @@ public class PulseDbContext : IdentityDbContext<ApplicationUser>
             .HasIndex(x => new
             {
                 x.UserId,
-                x.Date
+                x.Date,
+                x.Monthly
             })
             .IsUnique();
 

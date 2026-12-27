@@ -15,6 +15,22 @@ namespace Pulse.Api.Controllers
     {
         public MetricsController(PulseDbContext db) : base(db) { }
 
+        [HttpGet("month/{date}")]
+        public async Task<IActionResult> GetMonth(DateOnly date)
+        {
+            var first = new DateOnly(date.Year, date.Month, 1);
+            var last = first.AddDays(DateTime.DaysInMonth(date.Year, date.Month) - 1);
+            string[] ids = ["MonthlyReflection", "Reflection", "Snapshots", "Steps", "Sleep", "Activities"];
+            var metrics = await _db.Metrics
+                .Where(x => x.UserId == UserId && x.Date >= first && x.Date <= last && ids.Contains(x.MetricTypeId))
+                .Select(x => new { x.Date, x.MetricTypeId, x.JsonValue })
+                .ToListAsync();
+
+            return Ok(metrics.GroupBy(x => x.Date).ToDictionary(
+                day => day.Key,
+                day => day.ToDictionary(x => x.MetricTypeId, x => JsonSerializer.Deserialize<JsonElement>(x.JsonValue))));
+        }
+
         [HttpGet("{date}/{metricId}")]
         public async Task<IActionResult> Get(DateOnly date, string metricId)
         {
