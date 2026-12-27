@@ -214,10 +214,6 @@ namespace Pulse.Api.Services
                     ["grant_type"] = "authorization_code"
                 }));
 
-            var body = await response.Content.ReadAsStringAsync();
-
-            Console.WriteLine(body);
-
             response.EnsureSuccessStatusCode();
 
             var token = await response.Content.ReadFromJsonAsync<GoogleTokenResponse>();
