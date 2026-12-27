@@ -1,7 +1,8 @@
 import { registerPlugin } from "@capacitor/core";
+import type { MonthValues } from "../../models/Month";
 import { MetricTypeIds } from "../../models/MetricRegistry";
 import type { SleepLogData } from "../../models/SleepLogData";
-import { getLocalDayUtcRange, toDateKey } from "../../utils/DateUtils";
+import { getLocalDayUtcRange, toDateKey, type DateKey } from "../../utils/DateUtils";
 
 // Services
 import type { DeviceMetricsSyncService } from "../DeviceMetricsSyncService";
@@ -12,6 +13,7 @@ import type { ActivityLogData } from "../../models/ActivityLogData";
 import { transformHEVYActivity } from "./ActivityTransformers.ts/HEVYActivityTransformer";
 
 interface HealthConnectPlugin {
+    readMonth(options: { date: DateKey }): Promise<Record<DateKey, MonthValues>>;
     isAvailable(): Promise<AvailabilityResult>;
 
     hasHealthConnectPermissions(): Promise<HasHealthConnectPermissionsResult>;
@@ -232,6 +234,11 @@ export class HealthConnectSyncService
         if (!this.initialized) {
             await this.initialize();
         }
+    }
+
+    async readMonth(date: DateKey) {
+        if (!this._isAvailable) return {};
+        return HealthConnect.readMonth({ date });
     }
 
     async sync(date: Date) {

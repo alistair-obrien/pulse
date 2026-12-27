@@ -113,3 +113,69 @@
     max-height: 42dvh;
     overflow-y: auto;
 }
+
+.month-report {
+    font: 500 14px/1.4 Manrope, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: var(--primary-text);
+    text-align: left;
+}
+
+.shared-journey-entry .reflections-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.month-report .report-note {
+    color: var(--settings-muted);
+    font-size: 12px;
+    margin: 0 0 10px;
+}
+
+.month-report section {
+    padding: 12px 0 6px;
+    border-top: 1px solid var(--border);
+}
+
+.month-report section:last-child { padding-bottom: 0; }
+.month-report section h3 {
+    font: 700 14px Manrope, sans-serif;
+    color: var(--settings-accent);
+    margin-bottom: 4px;
+}
+
+.month-report .report-row {
+    display: grid;
+    grid-template-columns: 1fr auto minmax(31%, auto);
+    gap: 8px;
+    width: 100%;
+    align-items: center;
+    min-height: 32px;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    padding: 0;
+    background: none;
+    border: none;
+}
+
+.month-report button.report-row {
+    cursor: pointer;
+    min-height: 44px;
+}
+
+.month-report small {
+    display: block;
+    color: var(--settings-muted);
+    font: 600 12px Manrope, sans-serif;
+    text-align: right;
+}
+
+.month-report small i { margin-left: 5px; }
+.month-report strong { white-space: nowrap; }
+.month-report button small { color: var(--settings-accent); }
+.shared-journey-entry .month-report section { padding: 8px 0; }
+.settings-dialog .dialog-choices .setting-row[aria-pressed] small {
+    white-space: normal;
+    text-align: right;
+}

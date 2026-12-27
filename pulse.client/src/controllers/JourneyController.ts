@@ -4,7 +4,8 @@ import { JourneyStep } from "../models/JourneyStep";
 import type { AuthService } from "../services/AuthService";
 import type { CloudSyncService } from "../services/CloudSyncService";
 import { fromDateKey, getHoursAndMinutesStrFromTime, periodKey, toDateKey, type DateKey } from "../utils/DateUtils";
-import { buildMonth, monthlyText, type Month } from "../models/Month";
+import { monthlyReport, monthlyText, type Month, type MonthlyReport } from "../models/Month";
+import { formatStat, MonthReportModel, reportSections } from "../ui/components/MonthReport";
 import { JourneyScreen, JourneyScreenModel } from "../ui/screens/Journey";
 import { DivModel } from "../ui/components/Div";
 import { ICONS } from "../ui/components/ICONS";
@@ -220,6 +221,10 @@ export class JourneyController {
         if (snapshotModels.length === 1) content.push(snapshotModels[0]);
         if (snapshotModels.length > 1) content.push(new ImageSlideGalleryModel({ snapshotModels }));
 
+        if (this.model.dateRowModel.monthly && step.metrics.MonthlyReport) {
+            content.push(new MonthReportModel({ report: step.metrics.MonthlyReport }));
+        }
+
         const row = new DivModel({ className: "row shared-stats" });
         for (const activity of step.getMetric(MetricTypeIds.Activities)) {
             row.content.push(new ActivityCardModel({
@@ -309,8 +314,7 @@ export class JourneyController {
         if (!this.authService.isLoggedIn()) {
             const user = this.userSession.userData.getUserData();
             const metrics = monthly ? {
-                Reflection: monthlyText(buildMonth(dateKey, this.userSession.metrics),
-                    this.userSession.metrics.resolveMetric(dateKey, MetricTypeIds.MonthlyReflection))
+                Reflection: monthlyText(this.userSession.metrics.resolveMetric(dateKey, MetricTypeIds.MonthlyReflection))
             } : this.localMetrics(dateKey);
             return [JourneyStep.fromJson({
                 date: dateKey, userId: this.userSession.userId, userName: user.displayName,
@@ -411,8 +415,7 @@ export class JourneyController {
     private publishMonth(args: PublishArgs, month: Month) {
         const { dateKey, previous, dialog } = args;
         const reflection = this.userSession.metrics.resolveMetric(dateKey, MetricTypeIds.MonthlyReflection);
-        const text = monthlyText(month, reflection);
-        if (!text) {
+        if (!reflection.text.trim()) {
             dialog.update(new SettingsDialogModel({ title: "Write a monthly reflection first" }));
             return;
         }
@@ -429,6 +432,27 @@ export class JourneyController {
                 }
             }));
         };
+        if (reflection.intention.trim()) {
+            choice("intention", "Next cycle changes", "", !!previous?.metrics.Reflection?.includes("\n\nNext cycle changes\n"));
+        }
+        const report = monthlyReport(month, reflection);
+        const shared = previous?.metrics.MonthlyReport;
+        for (const section of reportSections) {
+            for (const stat of section.stats) {
+                const entry = report[stat.id];
+                if (!entry) continue;
+                const checked = !!shared?.[stat.id] || (stat.id === "sleep" && !!previous?.metrics.AverageSleep)
+                    || (stat.id === "workouts" && !!previous?.metrics.WorkoutCount);
+                choice(stat.id, stat.label, formatStat(stat, entry.value), checked);
+            }
+        }
+        if (month.steps) choice("Steps", "Total steps", month.steps.toLocaleString(), !!previous?.metrics.Steps);
+        if (Object.values(report).some(entry => entry.change != null)) {
+            choice("changes", "Include monthly changes", "", Object.values(shared ?? {}).some(entry => entry.change != null));
+        }
+        if (Object.values(report).some(entry => entry.goal != null)) {
+            choice("goals", "Include nutrition goals", "", Object.values(shared ?? {}).some(entry => entry.goal != null));
+        }
         const photos = previous?.getMetric(MetricTypeIds.Snapshots) ?? [];
         const numbers = new Map<DateKey, number>();
         month.moments.forEach((moment, index) => {
@@ -438,24 +462,30 @@ export class JourneyController {
             choice(String(index), "Photo · " + date, "#" + number,
                 photos.some(photo => photo.imageUrl === moment.imageUrl), moment.imageUrl);
         });
-        if (month.steps) choice("Steps", "Total steps", month.steps.toLocaleString(), !!previous?.metrics.Steps);
-        if (month.averageSleep) choice("AverageSleep", "Avg. sleep", getHoursAndMinutesStrFromTime(month.averageSleep), !!previous?.metrics.AverageSleep);
-        if (month.workouts) choice("WorkoutCount", "Workouts", String(month.workouts), !!previous?.metrics.WorkoutCount);
 
         dialog.update(new SettingsDialogModel({
             title: "Share " + fromDateKey(dateKey).toLocaleDateString("en-GB", { month: "long" }) + "?",
-            message: "Everyone in Journey will see your monthly reflection, next month’s intention and only the photos and stats you select.",
+            message: "Everyone in Journey will see your reflection and only the extras you select. Changes and goals apply to selected stats.",
             choices,
             actions: [new ActionButtonModel({
                 labelStr: previous ? "Update" : "Publish", iconClass: ICONS.PublishToServer,
                 onClick: () => this.saveEntry(args, async () => {
                     await this.cloudSyncService.saveMonth(dateKey, reflection);
+                    const selectedReport: MonthlyReport = {};
+                    for (const id of Object.keys(report) as (keyof MonthlyReport)[]) {
+                        const entry = report[id];
+                        if (!entry || !selected.has(id)) continue;
+                        selectedReport[id] = {
+                            value: entry.value,
+                            change: selected.has("changes") ? entry.change : undefined,
+                            goal: selected.has("goals") ? entry.goal : undefined
+                        };
+                    }
                     return this.api.putMonthlyJourneyStep(dateKey, {
-                        Reflection: text,
+                        Reflection: monthlyText(reflection, selected.has("intention")),
                         Snapshots: month.moments.filter((_, i) => selected.has(String(i))).map(({ imageUrl }) => ({ imageUrl })),
                         Steps: selected.has("Steps") ? month.steps : undefined,
-                        AverageSleep: selected.has("AverageSleep") ? month.averageSleep : undefined,
-                        WorkoutCount: selected.has("WorkoutCount") ? month.workouts : undefined
+                        MonthlyReport: selectedReport
                     });
                 })
             })]

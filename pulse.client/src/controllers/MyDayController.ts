@@ -26,8 +26,9 @@ import { MyDayScreen, MyDayScreenModel } from "../ui/screens/MyDay";
 import type { JourneyController } from "./JourneyController";
 
 // Utils
-import { getHoursAndMinutesStrFromTime, periodKey, toDateKey } from "../utils/DateUtils";
-import { buildMonth, type Month } from "../models/Month";
+import { fromDateKey, getHoursAndMinutesStrFromTime, periodKey, toDateKey, type DateKey } from "../utils/DateUtils";
+import { buildMonth, monthlyReport, previousMonth, type Month, type MonthInput } from "../models/Month";
+import { formatMonthlyReport, MonthReportModel } from "../ui/components/MonthReport";
 import { MonthMomentsModel } from "../ui/components/MonthMoments";
 import { SettingsDialogModel } from "../ui/components/SettingsDialog";
 import { MetricTextInputFieldModel } from "../ui/components/MetricTextInputField";
@@ -99,6 +100,18 @@ export class MyDayController {
         await this.loadDate(new Date()); // Loads today
     }
 
+    private async loadMonth(date: DateKey) {
+        const metrics = this.userSession.metrics;
+        const [cloud, previous, current] = await Promise.all([
+            this.cloudMetricsSyncService?.loadMonth(date).catch(() => null),
+            this.deviceMetricsSyncService?.readMonth?.(previousMonth(date)).catch(() => null),
+            this.deviceMetricsSyncService?.readMonth?.(date).catch(() => null)
+        ]);
+        const month = buildMonth(date, metrics, cloud ?? undefined, cloud === null, { ...previous, ...current });
+        month.healthUnavailable = current === null || previous === null;
+        return month;
+    }
+
     async buildModel(date: Date, monthly = false) {
         const loadId = ++this.loadId;
         const metrics = this.userSession.metrics;
@@ -115,7 +128,7 @@ export class MyDayController {
 
         const [journeyStep, month] = await Promise.all([
             this.journeyController.getJourneyStep(newDate, monthly).catch(() => null),
-            monthly ? this.cloudMetricsSyncService?.loadMonth(newDateKey) ?? buildMonth(newDateKey, metrics) : undefined
+            monthly ? this.loadMonth(newDateKey) : undefined
         ]);
         if (loadId !== this.loadId || metrics !== this.userSession.metrics) return false;
         const snapshots = month ? month.moments : metrics.resolveMetric(newDateKey, MetricTypeIds.Snapshots);
@@ -461,14 +474,14 @@ export class MyDayController {
         cards.push(new CardModel({ content: [
             header,
             field("text", `What do you want to remember about ${title}?`),
-            new CardHeaderModel({ title: "Into " + month.nextMonth, iconClass: ICONS.None }),
-            field("intention", "What will you carry forward?"),
+            new CardHeaderModel({ title: "Next cycle changes · Optional", iconClass: ICONS.None }),
+            field("intention", "What would you like to change next month?"),
             new ActionButtonModel({
                 labelStr: published ? "Save edits privately" : "Save privately", iconClass: ICONS.Private,
                 onClick: async () => {
                     const reflection = get();
                     const dialog = this.screen.dialog;
-                    if (!reflection.text.trim() && !reflection.intention.trim()) {
+                    if (!reflection.text.trim() && !reflection.intention.trim() && !reflection.inputs) {
                         dialog.update(new SettingsDialogModel({ title: "Write a reflection first" }));
                         return;
                     }
@@ -494,19 +507,78 @@ export class MyDayController {
             new MonthMomentsModel({ moments: month.moments })
         ] }));
 
-        const row = new DivModel({ className: "row" });
-        row.content.push(
-            new MetricCardModel({ name: "Total steps", iconClass: ICONS.Steps,
-                metricValue: new MetricTextModel({ value: month.steps ? month.steps.toLocaleString() : "—" }) }),
-            new MetricCardModel({ name: "Avg. sleep", iconClass: ICONS.Sleep,
-                metricValue: month.averageSleep ? new TimeSpanModel({ time: month.averageSleep }) : new MetricTextModel({ value: "—" }) }),
-            new MetricCardModel({ name: "Workouts", iconClass: ICONS.Activity,
-                metricValue: new MetricTextModel({ value: month.workouts ? String(month.workouts) : "—" }) })
+        const comparison = new DivModel({ className: "month-heading" });
+        const previous = fromDateKey(previousMonth(month.date));
+        comparison.content.push(
+            new CardHeaderModel({ title: "Month in numbers", iconClass: ICONS.Summary }),
+            new CardHeaderModel({
+                title: month.offline ? "Offline" : "vs " + previous.toLocaleDateString("en-GB", { month: "long" }),
+                iconClass: month.offline ? ICONS.CloudError : ICONS.None
+            })
         );
         cards.push(new CardModel({ content: [
-            new CardHeaderModel({ title: month.offline ? "Month in numbers · Offline" : "Month in numbers", iconClass: ICONS.Summary }),
-            row
+            comparison,
+            new MonthReportModel({
+                report: monthlyReport(month, get()), inputs: get().inputs, totalSteps: month.steps,
+                healthUnavailable: month.healthUnavailable,
+                onEdit: (key, label, unit) => this.editMonthInput(month, key, label, unit, () => {
+                    cards.length = 0;
+                    this.buildMonthCards(month, published, sharingUnknown);
+                    this.screen.update(this.model);
+                })
+            }),
+            new ActionButtonModel({
+                labelStr: "Copy full report", iconClass: ICONS.CopyText,
+                onClick: async () => {
+                    const reflection = get();
+                    const string = formatMonthlyReport(monthlyReport(month, reflection), reflection);
+                    if (!string) {
+                        this.screen.dialog.update(new SettingsDialogModel({ title: "Nothing to copy yet" }));
+                        return;
+                    }
+                    try {
+                        await Clipboard.write({ string });
+                        this.screen.dialog.update(new SettingsDialogModel({ title: "Full report copied", state: "success" }));
+                    } catch {
+                        this.screen.dialog.update(new SettingsDialogModel({ title: "Couldn’t copy the report", state: "error" }));
+                    }
+                }
+            })
         ] }));
+    }
+
+    private editMonthInput(month: Month, key: MonthInput, label: string, unit: string, onApply: () => void) {
+        const metrics = this.userSession.metrics;
+        const dialog = this.screen.dialog;
+        const get = () => metrics.resolveMetric(month.date, "MonthlyReflection");
+        const field = { type: "decimal" as const, value: String(get().inputs?.[key] ?? "") };
+        const edit = new SettingsDialogModel({
+            title: unit ? label + " (" + unit + ")" : label,
+            message: "Only for this month. Clear the field to remove your entry.",
+            field,
+            actions: [new ActionButtonModel({
+                labelStr: "Apply", iconClass: ICONS.Success,
+                onClick: () => {
+                    const raw = field.value.trim().replace(",", ".");
+                    const value = Number(raw);
+                    if (raw && (!Number.isFinite(value) || value <= 0 || (key === "bodyFat" && value > 100))) {
+                        dialog.update(new SettingsDialogModel({
+                            title: key === "bodyFat" ? "Enter a percentage up to 100" : "Enter a positive number",
+                            state: "error", dismissLabel: "Try again", onDismiss: () => dialog.update(edit)
+                        }));
+                        return;
+                    }
+                    const reflection = get();
+                    const inputs = { ...reflection.inputs };
+                    if (raw) inputs[key] = value;
+                    else delete inputs[key];
+                    metrics.setUserEditMetric(month.date, "MonthlyReflection", { ...reflection, inputs });
+                    dialog.close();
+                    onApply();
+                }
+            })]
+        });
+        dialog.update(edit);
     }
 
     async loadDate(date: Date, monthly = false) {

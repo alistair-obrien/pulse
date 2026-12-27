@@ -107,7 +107,7 @@ export class API {
     }
 
     async putMonthlyJourneyStep(dateKey: DateKey, entry: Pick<MetricTypes, "Reflection" | "Snapshots"> &
-        Partial<Pick<MetricTypes, "Steps" | "AverageSleep" | "WorkoutCount">>) {
+        Partial<Pick<MetricTypes, "Steps" | "MonthlyReport">>) {
         return this.apiClient.put(`/api/journeysteps/${dateKey}/monthly`, entry);
     }
 

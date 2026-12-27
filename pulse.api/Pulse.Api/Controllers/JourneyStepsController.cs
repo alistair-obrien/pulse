@@ -60,7 +60,7 @@ public class JourneyStepsController : PulseController
 
             var metricData = journeyStep.Metrics
                 .Where(x => x.MetricTypeId is "Reflection" or "Snapshots" || SharedStats.Contains(x.MetricTypeId)
-                    || journeyStep.Monthly && x.MetricTypeId is "AverageSleep" or "WorkoutCount")
+                    || journeyStep.Monthly && x.MetricTypeId is "AverageSleep" or "WorkoutCount" or "MonthlyReport")
                 .Select(ToSharedMetric)
                 .ToArray();
 
@@ -142,6 +142,13 @@ public class JourneyStepsController : PulseController
         if (date.Day != 1 || string.IsNullOrWhiteSpace(request.Reflection))
             return BadRequest("A monthly reflection and the first date of the month are required.");
 
+        if (request.MonthlyReport != null && request.MonthlyReport.Any(pair =>
+            pair.Value == null || pair.Value.value < 0 ||
+            pair.Key is not ("height" or "weight" or "bodyFat" or "visceralFat" or
+                "calories" or "protein" or "carbs" or "fat" or "sleep" or
+                "steps" or "distance" or "workouts")))
+            return BadRequest("Invalid monthly stat.");
+
         var step = await _db.JourneySteps
             .Include(x => x.Metrics)
             .SingleOrDefaultAsync(x => x.UserId == UserId && x.Monthly && x.Date == date);
@@ -174,6 +181,8 @@ public class JourneyStepsController : PulseController
         AddMetric("Steps", request.Steps);
         AddMetric("AverageSleep", request.AverageSleep);
         AddMetric("WorkoutCount", request.WorkoutCount);
+        if (request.MonthlyReport?.Count > 0)
+            AddMetric("MonthlyReport", request.MonthlyReport);
         await _db.SaveChangesAsync();
         return Ok(new PutJourneyStepResponse());
     }

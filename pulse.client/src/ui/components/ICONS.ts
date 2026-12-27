@@ -56,6 +56,7 @@ export const ICONS = {
     Reflection: "ri-quill-pen-fill",
     Recovery: "ri-seedling-fill",
     Nutrition: "ri-restaurant-fill",
+    Body: "ri-scales-2-line",
     Activity: "ri-heart-pulse-fill",
     Snapshots: "ri-image-fill",
 

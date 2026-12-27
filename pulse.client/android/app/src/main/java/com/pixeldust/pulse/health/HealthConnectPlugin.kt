@@ -18,11 +18,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneId
 
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -30,6 +35,7 @@ import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import com.getcapacitor.JSArray
 import androidx.health.connect.client.records.Record
 import java.time.temporal.ChronoUnit
@@ -48,6 +54,8 @@ class HealthConnectPlugin : Plugin() {
             HealthPermission.getReadPermission(SleepSessionRecord::class),
             HealthPermission.getReadPermission(RestingHeartRateRecord::class),
             HealthPermission.getReadPermission(WeightRecord::class),
+            HealthPermission.getReadPermission(HeightRecord::class),
+            HealthPermission.getReadPermission(DistanceRecord::class),
             HealthPermission.getReadPermission(BodyFatRecord::class),
             HealthPermission.getReadPermission(ExerciseSessionRecord::class)
             )
@@ -202,6 +210,66 @@ class HealthConnectPlugin : Plugin() {
                 }
             }
         }
+    }
+
+    @PluginMethod
+    fun readMonth(call: PluginCall) = launchPluginCall(call) {
+        val client = HealthConnectClient.getOrCreate(context)
+        val granted = client.permissionController.getGrantedPermissions()
+        fun canRead(type: KClass<out Record>) = HealthPermission.getReadPermission(type) in granted
+        val first = LocalDate.parse(call.getString("date")!!)
+        val until = first.plusMonths(1)
+        val zone = ZoneId.systemDefault()
+        val start = first.atStartOfDay(zone).toInstant()
+        val end = until.atStartOfDay(zone).toInstant()
+        val days = mutableMapOf<LocalDate, JSObject>()
+        fun day(time: Instant) = days.getOrPut(time.atZone(zone).toLocalDate()) { JSObject() }
+
+        val metrics = mutableSetOf<AggregateMetric<*>>()
+        if (canRead(StepsRecord::class)) metrics.add(StepsRecord.COUNT_TOTAL)
+        if (canRead(DistanceRecord::class)) metrics.add(DistanceRecord.DISTANCE_TOTAL)
+        if (canRead(NutritionRecord::class)) metrics.addAll(listOf(
+            NutritionRecord.ENERGY_TOTAL, NutritionRecord.PROTEIN_TOTAL,
+            NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL, NutritionRecord.TOTAL_FAT_TOTAL
+        ))
+        if (metrics.isNotEmpty()) {
+            val buckets = client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+                metrics, TimeRangeFilter.between(first.atStartOfDay(), until.atStartOfDay()), Period.ofDays(1)
+            ))
+            for (bucket in buckets) {
+                val result = bucket.result
+                days[bucket.startTime.toLocalDate()] = JSObject().apply {
+                    result[StepsRecord.COUNT_TOTAL]?.let { put("steps", it) }
+                    result[DistanceRecord.DISTANCE_TOTAL]?.let { put("distance", it.inKilometers) }
+                    result[NutritionRecord.ENERGY_TOTAL]?.let { put("calories", it.inKilocalories) }
+                    result[NutritionRecord.PROTEIN_TOTAL]?.let { put("protein", it.inGrams) }
+                    result[NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL]?.let { put("carbs", it.inGrams) }
+                    result[NutritionRecord.TOTAL_FAT_TOTAL]?.let { put("fat", it.inGrams) }
+                }
+            }
+        }
+
+        if (canRead(HeightRecord::class)) readRecords(HeightRecord::class, start, end)
+            .maxByOrNull { it.time }?.let { day(it.time).put("height", it.height.inMeters * 100) }
+        if (canRead(WeightRecord::class)) readRecords(WeightRecord::class, start, end)
+            .maxByOrNull { it.time }?.let { day(it.time).put("weight", it.weight.inKilograms) }
+        if (canRead(BodyFatRecord::class)) readRecords(BodyFatRecord::class, start, end)
+            .maxByOrNull { it.time }?.let { day(it.time).put("bodyFat", it.percentage.value) }
+        if (canRead(ExerciseSessionRecord::class)) {
+            for (session in readRecords(ExerciseSessionRecord::class, start, end)) {
+                val row = day(session.startTime)
+                row.put("workouts", row.optInt("workouts") + 1)
+            }
+        }
+        if (canRead(SleepSessionRecord::class)) {
+            for (session in readRecords(SleepSessionRecord::class, start.minus(1, ChronoUnit.DAYS), end)) {
+                if (session.endTime < start || session.endTime >= end) continue
+                val row = day(session.endTime)
+                val seconds = ChronoUnit.SECONDS.between(session.startTime, session.endTime)
+                row.put("sleep", row.optDouble("sleep", 0.0) + seconds / 3600.0)
+            }
+        }
+        JSObject().apply { days.forEach { (date, row) -> put(date.toString(), row) } }
     }
 
     @PluginMethod

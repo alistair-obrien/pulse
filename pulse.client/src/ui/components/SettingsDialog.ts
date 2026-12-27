@@ -13,7 +13,7 @@ export class SettingsDialogModel extends ComponentModel<SettingsDialog> {
     readonly title: string;
     readonly message: string;
     readonly state?: DialogState;
-    readonly field?: { value: string; type: "text" | "password" };
+    readonly field?: { value: string; type: "text" | "password" | "decimal" };
     readonly actions = new DivModel({ className: "dialog-actions" });
     readonly choices = new DivModel({ className: "setting-list dialog-choices" });
     readonly dismissLabel: string;
@@ -23,7 +23,7 @@ export class SettingsDialogModel extends ComponentModel<SettingsDialog> {
         title: string;
         message?: string;
         state?: DialogState;
-        field?: { value: string; type: "text" | "password" };
+        field?: { value: string; type: "text" | "password" | "decimal" };
         actions?: ActionButtonModel[];
         choices?: SettingRowModel[];
         dismissLabel?: string;
@@ -107,7 +107,8 @@ export class SettingsDialog extends Component<SettingsDialogModel> {
         this.message.textContent = message;
         this.message.hidden = !message;
         this.input.hidden = !field;
-        this.input.type = field?.type ?? "text";
+        this.input.type = field?.type === "password" ? "password" : "text";
+        this.input.inputMode = field?.type === "decimal" ? "decimal" : "";
         this.input.value = field?.value ?? "";
         this.input.setAttribute("aria-label", title);
         this.choices.update(this.model.choices);

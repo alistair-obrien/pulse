@@ -1,5 +1,5 @@
 import { MetricTypeIdsArray, type MetricTypeId, type MetricTypes } from "../models/MetricRegistry";
-import { buildMonth } from "../models/Month";
+import { previousMonth } from "../models/Month";
 
 import * as DateUtils from "../utils/DateUtils";
 
@@ -9,7 +9,7 @@ import type { API } from "../api/API";
 import type { UserSession } from "../UserSession";
 
 const dailyMetrics = MetricTypeIdsArray.filter(id =>
-    id !== "MonthlyReflection" && id !== "AverageSleep" && id !== "WorkoutCount");
+    id !== "MonthlyReflection" && id !== "MonthlyReport" && id !== "AverageSleep" && id !== "WorkoutCount");
 
 export class CloudSyncService {
 
@@ -29,17 +29,14 @@ export class CloudSyncService {
 
     async loadMonth(date: DateUtils.DateKey) {
         const metrics = this.userSession.metrics;
-        if (!this.isAvailable()) return buildMonth(date, metrics);
-
-        try {
-            const cloud = await this.api.getMonth(date);
-            if (!cloud) throw new Error("Month not available");
-            const reflection = cloud[date]?.MonthlyReflection;
-            if (reflection) metrics.setCloudMetric(date, "MonthlyReflection", reflection);
-            return buildMonth(date, metrics, cloud);
-        } catch {
-            return buildMonth(date, metrics, undefined, true);
+        if (!this.isAvailable()) return undefined;
+        const cloud = await this.api.getMonth(date);
+        if (!cloud) throw new Error("Month not available");
+        for (const key of [previousMonth(date), date]) {
+            const reflection = cloud[key]?.MonthlyReflection;
+            if (reflection) metrics.setCloudMetric(key, "MonthlyReflection", reflection);
         }
+        return cloud;
     }
 
     async saveMonth(date: DateUtils.DateKey, reflection: MetricTypes["MonthlyReflection"]) {

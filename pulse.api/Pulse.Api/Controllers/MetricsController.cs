@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pulse.Api.Models;
@@ -20,9 +20,13 @@ namespace Pulse.Api.Controllers
         {
             var first = new DateOnly(date.Year, date.Month, 1);
             var last = first.AddDays(DateTime.DaysInMonth(date.Year, date.Month) - 1);
-            string[] ids = ["MonthlyReflection", "Reflection", "Snapshots", "Steps", "Sleep", "Activities"];
+            var previous = first.AddMonths(-1);
+            string[] ids = ["MonthlyReflection", "Steps", "Sleep", "Activities", "Weight",
+                "Nutrition_Calories", "Nutrition_Protein", "Nutrition_Carbs", "Nutrition_Fat"];
             var metrics = await _db.Metrics
-                .Where(x => x.UserId == UserId && x.Date >= first && x.Date <= last && ids.Contains(x.MetricTypeId))
+                .Where(x => x.UserId == UserId && x.Date >= previous && x.Date <= last &&
+                    (ids.Contains(x.MetricTypeId) || (x.Date >= first &&
+                        (x.MetricTypeId == "Reflection" || x.MetricTypeId == "Snapshots"))))
                 .Select(x => new { x.Date, x.MetricTypeId, x.JsonValue })
                 .ToListAsync();
 
