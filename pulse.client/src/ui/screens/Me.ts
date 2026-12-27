@@ -1,47 +1,80 @@
-import { Card, type CardModel } from "../components/Card";
+import "../styles/me.css";
 import { Component, ComponentModel } from "../components/Component";
-import { Div } from "../components/Div";
+import { Div, DivModel } from "../components/Div";
+import { ICONS } from "../components/ICONS";
+import { ProfileThumbnail, type ProfileThumbnailModel } from "../components/ProfileThumbnail";
+import { SettingsDialog } from "../components/SettingsDialog";
 
 export class MeScreen extends Component<MeScreenModel> {
+    readonly dialog = new SettingsDialog();
 
-    private readonly cards: Card[] = [];
-    private readonly container = new Div();
+    private readonly profile = document.createElement("button");
+    private readonly avatar = document.createElement("span");
+    private readonly thumbnail = new ProfileThumbnail();
+    private readonly name = document.createElement("strong");
+    private readonly status = document.createElement("small");
+    private readonly menu = new Div();
 
     constructor() {
         super();
-
         this.root.className = "screen-container";
 
-        this.root.append(this.container.root);
+        const container = new Div();
+        container.className = "me-screen";
+        const header = document.createElement("header");
+        const title = document.createElement("h2");
+        title.textContent = "Me";
+
+        this.profile.className = "me-profile";
+        this.avatar.className = "me-avatar";
+        const identity = document.createElement("span");
+        identity.className = "me-identity";
+        identity.append(this.name, this.status);
+        const edit = document.createElement("i");
+        edit.className = ICONS.EditTextField;
+        this.profile.append(this.avatar, identity, edit);
+        header.append(title, this.profile);
+        container.append(header, this.menu);
+        this.append(container, this.dialog);
     }
 
-    protected render() {
-
-        while (this.cards.length < this.model.cards.length) {
-            const card = new Card();
-            this.cards.push(card);
-            this.container.append(card);
+    protected render(): void {
+        const { displayName, profileImage, signedIn, onEditName, menu } = this.model;
+        this.name.textContent = displayName || "Your profile";
+        this.status.textContent = signedIn ? "Signed in" : "Local profile";
+        this.profile.onclick = onEditName;
+        if (profileImage) {
+            this.thumbnail.update(profileImage);
+            this.avatar.replaceChildren(this.thumbnail.root);
+        } else if (displayName) {
+            this.avatar.textContent = Array.from(displayName)[0].toUpperCase();
+        } else {
+            const icon = document.createElement("i");
+            icon.className = ICONS.AppLogo;
+            this.avatar.replaceChildren(icon);
         }
-
-        while (this.cards.length > this.model.cards.length) {
-            this.cards.pop()!.root.remove();
-        }
-
-        this.cards.forEach((card, i) =>
-            card.update(this.model.cards[i]));
+        this.menu.update(menu);
     }
 }
 
 export class MeScreenModel extends ComponentModel<MeScreen> {
-
     readonly component = MeScreen;
-
-    readonly cards: CardModel[];
+    readonly menu = new DivModel({ className: "me-menu" });
+    readonly displayName: string;
+    readonly profileImage?: ProfileThumbnailModel;
+    readonly signedIn: boolean;
+    readonly onEditName: () => void;
 
     constructor(args: {
-        cards: CardModel[];
+        displayName: string;
+        profileImage?: ProfileThumbnailModel;
+        signedIn: boolean;
+        onEditName: () => void;
     }) {
         super();
-        this.cards = args.cards;
+        this.displayName = args.displayName;
+        this.profileImage = args.profileImage;
+        this.signedIn = args.signedIn;
+        this.onEditName = args.onEditName;
     }
 }

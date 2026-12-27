@@ -1,50 +1,26 @@
 import type { GoogleCredential } from "./GoogleAuthCredential";
 
-let GoogleWebAuth = false;
-
-let codeClient: google.accounts.oauth2.CodeClient;
-
-let pendingResolve: ((code: GoogleCredential) => void) | null = null;
-let pendingReject: ((reason?: any) => void) | null = null;
-
 export async function login(clientId: string): Promise<GoogleCredential> {
-    await ensureInitialized(clientId);
+    await loadGoogleSdk();
 
+    // Keep callbacks local so a dismissed popup cannot resolve the next attempt.
     return new Promise((resolve, reject) => {
-        pendingResolve = resolve;
-        pendingReject = reject;
+        const codeClient = google.accounts.oauth2.initCodeClient({
+            client_id: clientId,
+            scope: "openid email profile",
+            ux_mode: "popup",
+            callback: response => {
+                if (response.error || !response.code) {
+                    reject(new Error(response.error || "No authorization code returned."));
+                } else {
+                    resolve({ authorizationCode: response.code });
+                }
+            },
+            error_callback: error => reject(new Error(error.type))
+        });
 
         codeClient.requestCode();
     });
-}
-
-async function ensureInitialized(clientId: string): Promise<void> {
-    if (GoogleWebAuth)
-        return;
-
-    await loadGoogleSdk();
-
-    codeClient = google.accounts.oauth2.initCodeClient({
-        client_id: clientId,
-        scope: "openid email profile",
-        ux_mode: "popup",
-        callback: handleCodeResponse,
-    });
-
-    GoogleWebAuth = true;
-}
-
-function handleCodeResponse(response: google.accounts.oauth2.CodeResponse) {
-    if (response.error) {
-        pendingReject?.(new Error(response.error));
-    } else if (!response.code) {
-        pendingReject?.(new Error("No authorization code returned."));
-    } else {
-        pendingResolve?.({ authorizationCode: response.code });
-    }
-
-    pendingResolve = null;
-    pendingReject = null;
 }
 
 function loadGoogleSdk(): Promise<void> {

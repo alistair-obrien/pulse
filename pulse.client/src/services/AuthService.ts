@@ -46,11 +46,13 @@ export class AuthService {
         return this.currentSession !== null && Date.now() < this.currentSession.expiresAtUtc;
     }
 
-    async login(authProviderName:string) {
+    async login(authProviderName:string, isCancelled?: () => boolean) {
         
         const provider = this.providerLookup[authProviderName];
 
         const response = await provider.login();
+        if (isCancelled?.()) return;
+
         this.currentSession = {
             accessToken: response.accessToken,
             refreshToken: response.refreshToken,

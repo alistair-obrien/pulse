@@ -1,0 +1,167 @@
+.me-screen {
+    --me-accent: #39624e;
+    --me-muted: #616e63;
+    --me-pale: #e7eee3;
+    height: 100%;
+    overflow-y: auto;
+    color: var(--primary-text);
+    background: var(--surface);
+    font: 650 14px Manrope, sans-serif;
+}
+
+.me-screen button {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 46px;
+    padding: 0;
+    cursor: pointer;
+    font: inherit;
+    letter-spacing: -.25px;
+    color: inherit;
+    border: none;
+    background: transparent;
+}
+
+.me-screen button:focus-visible { outline: 3px solid var(--accent-primary); }
+.me-screen button:hover { filter: brightness(.95); }
+.me-screen i { font-size: 18px; }
+
+.me-screen header {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+    height: clamp(180px, 25dvh, 232px);
+    padding: 20px 6% 42px;
+    color: white;
+    background:
+        linear-gradient(90deg, #142e27a6, transparent 80%),
+        linear-gradient(0deg, #15382df0, transparent 64%),
+        url('../assets/me-landscape.svg') center / cover;
+}
+
+.me-screen h2 {
+    margin: 0;
+    font-weight: 800;
+    font-size: 26px;
+    letter-spacing: -1px;
+}
+
+.me-profile .me-avatar,
+.me-profile > i,
+.setting-row i:first-child {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 50%;
+}
+
+.me-profile .me-avatar {
+    width: 54px;
+    height: 54px;
+    background: var(--primary-text-light);
+    color: var(--me-accent);
+    font-size: 24px;
+    border: 2px solid #fffffff0;
+    box-shadow: 0 0 0 3px #ffffff25;
+    overflow: hidden;
+}
+
+.me-avatar .profile-thumbnail { width: 100%; height: 100%; }
+.me-avatar i { font-size: 26px; }
+.me-identity { min-width: 0; text-align: left; }
+
+.me-identity strong {
+    display: block;
+    font-size: 19px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.me-identity small {
+    display: block;
+    margin-top: 3px;
+    font-weight: 550;
+    color: var(--primary-text-light);
+}
+
+.me-profile > i {
+    margin-left: auto;
+    background: #fff3;
+    width: 36px;
+    height: 36px;
+}
+
+.me-menu { padding: 0 5% 18px; }
+
+.me-account:not(:empty) {
+    position: relative;
+    margin-top: -23px;
+    display: grid;
+    gap: 10px;
+}
+
+.me-account .action-button {
+    flex-direction: row;
+    justify-content: center;
+    background: white;
+    border-radius: 24px;
+    box-shadow: 0 5px 12px #2b3a2712;
+    font-weight: 750;
+}
+
+.me-account .action-button span { font-size: inherit; }
+.me-account .action-button i { color: var(--me-accent); }
+
+.me-account .ri-google-fill::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    background: url("../assets/google.svg") center / contain no-repeat;
+}
+
+.me-menu h3 {
+    margin: 18px 5px 9px;
+    font-size: 11px;
+    color: var(--me-muted);
+    text-transform: uppercase;
+    letter-spacing: 1.45px;
+}
+
+.me-menu .card {
+    margin: 0;
+    gap: 0;
+    padding: 0 14px;
+    border: 1px solid var(--elevated-card);
+    background: #fffefa;
+    border-radius: 17px;
+}
+
+.me-menu .card + .card { margin-top: 16px; }
+.me-menu .setting-row { min-height: 54px; text-align: left; }
+.setting-row + .setting-row { border-top: 1px solid var(--elevated-card); }
+
+.setting-row i:first-child {
+    border-radius: 10px;
+    color: var(--me-accent);
+    background: var(--me-pale);
+    width: 32px;
+    height: 32px;
+}
+
+.setting-row i:last-child { margin-left: -6px; color: var(--me-muted); }
+
+.setting-row small {
+    margin-left: auto;
+    max-width: 38%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--me-muted);
+    font-size: 12px;
+    font-weight: 550;
+}
