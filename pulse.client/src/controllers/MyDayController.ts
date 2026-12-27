@@ -155,7 +155,12 @@ export class MyDayController {
                 publishButtonModel: new PublishButtonModel( 
                     {
                         published: published,
-                        onClick: () => this.journeyController.publish(newDate, journeyStep, () => this.refreshIfDate(newDate))
+                        onClick: () => this.journeyController.publish({
+                            dateKey: newDateKey,
+                            previous: journeyStep,
+                            dialog: this.screen.dialog,
+                            onSaved: () => this.refreshIfDate(newDate)
+                        })
                     }
                 ), 
                 dateRowModel: new DateRowModel({

@@ -1,7 +1,4 @@
 .me-screen {
-    --me-accent: #39624e;
-    --me-muted: #616e63;
-    --me-pale: #e7eee3;
     height: 100%;
     overflow-y: auto;
     color: var(--primary-text);
@@ -9,7 +6,8 @@
     font: 650 14px Manrope, sans-serif;
 }
 
-.me-screen button {
+.me-screen .me-profile,
+.me-account .action-button {
     display: flex;
     align-items: center;
     gap: 11px;
@@ -50,8 +48,7 @@
 }
 
 .me-profile .me-avatar,
-.me-profile > i,
-.setting-row i:first-child {
+.me-profile > i {
     display: grid;
     flex: none;
     place-items: center;
@@ -62,7 +59,7 @@
     width: 54px;
     height: 54px;
     background: var(--primary-text-light);
-    color: var(--me-accent);
+    color: var(--settings-accent);
     font-size: 24px;
     border: 2px solid #fffffff0;
     box-shadow: 0 0 0 3px #ffffff25;
@@ -114,7 +111,7 @@
 }
 
 .me-account .action-button span { font-size: inherit; }
-.me-account .action-button i { color: var(--me-accent); }
+.me-account .action-button i { color: var(--settings-accent); }
 
 .me-account .ri-google-fill::before {
     content: "";
@@ -127,41 +124,7 @@
 .me-menu h3 {
     margin: 18px 5px 9px;
     font-size: 11px;
-    color: var(--me-muted);
+    color: var(--settings-muted);
     text-transform: uppercase;
     letter-spacing: 1.45px;
-}
-
-.me-menu .card {
-    margin: 0;
-    gap: 0;
-    padding: 0 14px;
-    border: 1px solid var(--elevated-card);
-    background: #fffefa;
-    border-radius: 17px;
-}
-
-.me-menu .card + .card { margin-top: 16px; }
-.me-menu .setting-row { min-height: 54px; text-align: left; }
-.setting-row + .setting-row { border-top: 1px solid var(--elevated-card); }
-
-.setting-row i:first-child {
-    border-radius: 10px;
-    color: var(--me-accent);
-    background: var(--me-pale);
-    width: 32px;
-    height: 32px;
-}
-
-.setting-row i:last-child { margin-left: -6px; color: var(--me-muted); }
-
-.setting-row small {
-    margin-left: auto;
-    max-width: 38%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--me-muted);
-    font-size: 12px;
-    font-weight: 550;
 }

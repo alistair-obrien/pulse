@@ -12,6 +12,7 @@ import { HeroArea, HeroAreaModel } from "../components/HeroArea";
 // Utils
 import * as DateUtils from "../../utils/DateUtils";
 import { ContextMenu, type ContextMenuModel } from "../components/ContextMenu";
+import { SettingsDialog } from "../components/SettingsDialog";
 
 export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
     readonly component = MyDayScreen;
@@ -52,6 +53,7 @@ export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
 }
 
 export class MyDayScreen extends Component<MyDayScreenModel> {
+    readonly dialog = new SettingsDialog();
         
     private readonly header: MyDayHeader;
     
@@ -108,7 +110,7 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
         );
 
         this.contextMenu = new ContextMenu();
-        this.root.append(this.contextMenu.root)
+        this.append(this.contextMenu, this.dialog);
 
         // enableDaySwipe(container);
         // startAutoSync();

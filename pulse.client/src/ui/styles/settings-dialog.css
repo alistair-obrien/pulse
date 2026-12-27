@@ -54,7 +54,7 @@
 }
 
 .settings-dialog input,
-.settings-dialog button {
+.settings-dialog .action-button {
     box-sizing: border-box;
     width: 100%;
     min-height: 46px;
@@ -69,7 +69,7 @@
     border: 1px solid var(--border);
 }
 
-.settings-dialog button {
+.settings-dialog .action-button {
     flex-direction: row;
     justify-content: center;
     border: 0;
@@ -79,24 +79,11 @@
     cursor: pointer;
 }
 
-.settings-dialog button span { font-size: inherit; }
-.settings-dialog button i[class=""] { display: none; }
-.settings-dialog button i { color: inherit; font-size: 18px; }
+.settings-dialog .action-button span { font-size: inherit; }
+.settings-dialog .action-button i[class=""] { display: none; }
+.settings-dialog .action-button i { color: inherit; font-size: 18px; }
 .settings-dialog .dialog-actions button + button { margin-top: 6px; }
-.settings-dialog .dialog-choices:empty { display: none; }
-.settings-dialog .dialog-choices {
-    height: auto;
-    padding-inline: 0;
-    background: transparent;
-}
-.dialog-choices .setting-row {
-    justify-content: start;
-    background: transparent;
-    color: inherit;
-    border-radius: 0;
-}
-.dialog-choices .setting-row small { flex-shrink: 0; }
-.dialog-choices .setting-row i:last-child { display: none; }
+.dialog-choices:not(:empty) { margin-bottom: 18px; }
 .settings-dialog .dialog-actions button,
 .settings-dialog .success ~ button {
     color: white;

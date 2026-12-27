@@ -5,11 +5,13 @@ import { DateRow, type DateRowModel } from "../components/DateRow";
 import { Div } from "../components/Div";
 import { HeroArea, type HeroAreaModel } from "../components/HeroArea";
 import { JourneyStepGroup, type JourneyStepGroupModel } from "../components/JourneyStepGroup";
+import { SettingsDialog, SettingsDialogModel } from "../components/SettingsDialog";
 
 export class JourneyScreen extends Component<JourneyScreenModel> {
+    readonly dialog = new SettingsDialog();
     private readonly hero = new HeroArea();
     private readonly dateRow = new DateRow();
-    private readonly group = new JourneyStepGroup();
+    readonly group = new JourneyStepGroup();
     private readonly content = new Div();
     private readonly everyone = new ActionButton();
     private readonly onlyMe = new ActionButton();
@@ -41,7 +43,13 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
 
         this.content.className = "content";
         this.content.append(this.group);
-        this.append(banner, filter, this.content);
+        this.append(banner, filter, this.content, this.dialog);
+    }
+
+    showError(title: string) {
+        if (this.root.classList.contains("active") && !this.dialog.isOpen()) {
+            this.dialog.update(new SettingsDialogModel({ title, state: "error" }));
+        }
     }
 
     private selectFilter(onlyMe: boolean) {

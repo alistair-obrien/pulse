@@ -1,3 +1,4 @@
+import "../styles/setting-row.css";
 import { Component, ComponentModel } from "./Component";
 import { ICONS } from "./ICONS";
 
@@ -46,6 +47,8 @@ export class SettingRow extends Component<SettingRowModel> {
             const checked = this.model.isChecked();
             this.root.setAttribute("aria-pressed", String(checked));
             if (checked) this.icon.className = ICONS.Success;
+        } else {
+            this.root.removeAttribute("aria-pressed");
         }
         this.root.onclick = () => {
             this.model.onClick();

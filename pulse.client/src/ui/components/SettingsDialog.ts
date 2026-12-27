@@ -15,7 +15,7 @@ export class SettingsDialogModel extends ComponentModel<SettingsDialog> {
     readonly state?: DialogState;
     readonly field?: { value: string; type: "text" | "password" };
     readonly actions = new DivModel({ className: "dialog-actions" });
-    readonly choices = new DivModel({ className: "me-screen me-menu dialog-choices" });
+    readonly choices = new DivModel({ className: "setting-list dialog-choices" });
     readonly dismissLabel: string;
     readonly onDismiss?: () => void;
 
@@ -77,8 +77,12 @@ export class SettingsDialog extends Component<SettingsDialogModel> {
         };
     }
 
+    isOpen(): boolean {
+        return this.dialog.open;
+    }
+
     isShowing(model: SettingsDialogModel): boolean {
-        return this.dialog.open && this.model === model;
+        return this.isOpen() && this.model === model;
     }
 
     close() {

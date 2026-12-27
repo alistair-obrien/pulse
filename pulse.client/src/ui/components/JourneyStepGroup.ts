@@ -25,6 +25,11 @@ export class JourneyStepGroup extends Component<JourneyStepGroupModel> {
         this.root.append(this.journeysContainer.root);
     }
 
+    updateLike(card: JourneyStepCardModel) {
+        const index = this.model.journeyStepCards.indexOf(card);
+        this.journeyStepCards[index]?.updateLike();
+    }
+
     protected render(): void {
         this.journeysContainer.root.replaceChildren(); // Clear
         this.journeyStepCards = [];

@@ -34,6 +34,10 @@
 
   --secondary-icon: #797065; /* Rock */
 
+  --settings-accent: #39624e;
+  --settings-muted: #616e63;
+  --settings-pale: #e7eee3;
+
   --success: #708C65; /* Bamboo */
 
   --card-shadow: 0 0px 4px rgba(46,43,39,.08);

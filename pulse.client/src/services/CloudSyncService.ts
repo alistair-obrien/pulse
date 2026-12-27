@@ -1,4 +1,4 @@
-import { MetricTypeIdsArray } from "../models/MetricRegistry";
+import { MetricTypeIdsArray, type MetricTypeId } from "../models/MetricRegistry";
 
 import * as DateUtils from "../utils/DateUtils";
 
@@ -60,9 +60,9 @@ export class CloudSyncService {
         }
     }
 
-    private async uploadMetrics(dateKey: DateUtils.DateKey) {
+    async uploadMetrics(dateKey: DateUtils.DateKey, ids: readonly MetricTypeId[] = MetricTypeIdsArray) {
         await Promise.all(
-            MetricTypeIdsArray.map(async id => {
+            ids.map(async id => {
                 const value = this.userSession.metrics.getMetricToUpload(dateKey, id);
 
                 if (value !== undefined) {

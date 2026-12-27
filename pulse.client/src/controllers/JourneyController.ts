@@ -3,7 +3,7 @@ import { MetricTypeIds, type MetricTypeId, type MetricTypes } from "../models/Me
 import { JourneyStep } from "../models/JourneyStep";
 import type { AuthService } from "../services/AuthService";
 import type { CloudSyncService } from "../services/CloudSyncService";
-import { fromDateKey, getHoursAndMinutesStrFromTime, toDateKey } from "../utils/DateUtils";
+import { getHoursAndMinutesStrFromTime, toDateKey, type DateKey } from "../utils/DateUtils";
 import { JourneyScreen, JourneyScreenModel } from "../ui/screens/Journey";
 import { DivModel } from "../ui/components/Div";
 import { ICONS } from "../ui/components/ICONS";
@@ -26,7 +26,7 @@ import { DateRowModel } from "../ui/components/DateRow";
 import { HeroAreaModel } from "../ui/components/HeroArea";
 import { SnapshotImageModel } from "../ui/components/SnapshotImage";
 import { ImageSlideGalleryModel } from "../ui/components/SnapshotImageGallery";
-import { SettingsDialogModel } from "../ui/components/SettingsDialog";
+import { type SettingsDialog, SettingsDialogModel } from "../ui/components/SettingsDialog";
 import { SettingRowModel } from "../ui/components/SettingRow";
 import landscape from "../ui/assets/me-landscape.svg";
 
@@ -45,10 +45,19 @@ const stats = [
     ...nutrition
 ];
 
+interface PublishArgs {
+    dateKey: DateKey;
+    previous?: JourneyStep;
+    dialog: SettingsDialog;
+    statsOnly?: boolean;
+    onSaved: () => Promise<void>;
+}
+
 export class JourneyController {
     model: JourneyScreenModel;
     readonly screen = new JourneyScreen();
     private steps?: JourneyStep[];
+    private readonly pendingLikes = new Set<number>();
 
     private readonly userSession: UserSession;
     private readonly authService: AuthService;
@@ -92,13 +101,11 @@ export class JourneyController {
         });
     }
 
-    async refresh(date = this.model.dateRowModel.date, showLoading = true) {
+    async refresh(date = this.model.dateRowModel.date) {
         const model = this.buildModel(date);
-        if (showLoading) {
-            this.steps = undefined;
-            this.screen.update(model);
-        }
+        this.steps = undefined;
         this.model = model;
+        this.screen.update(model);
         try {
             const steps = await this.getAllJourneySteps(date);
             if (model !== this.model) return;
@@ -147,36 +154,57 @@ export class JourneyController {
         return group;
     }
 
+    private likeButton(step: JourneyStep) {
+        return new ActionButtonModel({
+            iconClass: step.liked ? ICONS.LikeFilled : ICONS.Like,
+            labelStr: step.likesCount.toLocaleString(),
+            onClick: () => this.toggleLike(step)
+        });
+    }
+
+    private setLiked(step: JourneyStep, liked: boolean) {
+        if (step.liked === liked) return;
+        step.liked = liked;
+        step.likesCount += liked ? 1 : -1;
+        const card = this.model.group.journeyStepCards.find(card => card.stepId === step.id);
+        if (card) {
+            card.like = this.likeButton(step);
+            this.screen.group.updateLike(card);
+        }
+    }
+
+    private async toggleLike(step: JourneyStep) {
+        if (this.pendingLikes.has(step.id)) return;
+        this.pendingLikes.add(step.id);
+        const previous = step.liked;
+        this.setLiked(step, !previous);
+        try {
+            const result = await this.api.likeJourneyStep(step.id);
+            if (this.steps?.includes(step)) this.setLiked(step, result.liked);
+        } catch {
+            if (this.steps?.includes(step)) {
+                this.setLiked(step, previous);
+                this.screen.showError("Couldn’t update like");
+            }
+        } finally {
+            this.pendingLikes.delete(step.id);
+        }
+    }
+
     private buildCard(step: JourneyStep, mine: boolean) {
         const card = new JourneyStepCardModel();
         const content = card.card.content;
-        const signedIn = this.authService.isLoggedIn();
-        const header = new DivModel({ className: "header-row" });
-        const actions = new DivModel({ className: "row right-group" });
-        header.content.push(new CardIdHeaderModel({
+        card.stepId = step.id;
+        card.profile = new CardIdHeaderModel({
             userName: (step.userName || "Pulse user") + (mine ? " (You)" : ""),
             userImage: new ProfileThumbnailModel({ imageUrl: step.userProfilePicture })
-        }), actions);
-
-        if (signedIn) {
-            actions.content.push(new ActionButtonModel({
-                iconClass: step.liked ? ICONS.LikeFilled : ICONS.Like,
-                labelStr: step.likesCount.toLocaleString(),
-                onClick: async () => {
-                    try {
-                        await this.api.likeJourneyStep(step.id);
-                        if (step.date === toDateKey(this.model.dateRowModel.date)) await this.refresh(this.model.dateRowModel.date, false);
-                    } catch {
-                        this.showError("Couldn’t update like");
-                    }
-                }
-            }));
-        }
+        });
+        if (this.authService.isLoggedIn()) card.like = this.likeButton(step);
         if (mine) {
-            actions.content.push(new ActionButtonModel({
+            card.options = new ActionButtonModel({
                 iconClass: ICONS.Options, labelStr: "",
                 onClick: () => this.openOptions(step)
-            }));
+            });
         }
 
         const text = step.getMetric(MetricTypeIds.Reflection);
@@ -223,7 +251,6 @@ export class JourneyController {
         }
         if (nutritionRow.content.length) content.push(nutritionRow);
         if (!content.length) return undefined;
-        content.unshift(header);
         return card;
     }
 
@@ -232,7 +259,13 @@ export class JourneyController {
         if (this.authService.isLoggedIn()) {
             menu.items.push({
                 label: "Shared stats", iconClass: ICONS.SettingsHealth,
-                onClick: () => this.publish(fromDateKey(step.date), step, () => this.refresh(), true)
+                onClick: () => this.publish({
+                    dateKey: step.date,
+                    previous: step,
+                    dialog: this.screen.dialog,
+                    statsOnly: true,
+                    onSaved: () => this.refresh()
+                })
             }, {
                 label: "Unpublish Journey Step", iconClass: ICONS.Delete,
                 onClick: async () => {
@@ -240,7 +273,7 @@ export class JourneyController {
                         await this.api.deleteJournalStep(step.date);
                         await this.refresh();
                     } catch {
-                        this.showError("Couldn’t unpublish entry");
+                        if (this.steps?.includes(step)) this.screen.showError("Couldn’t unpublish entry");
                     }
                 }
             });
@@ -261,8 +294,7 @@ export class JourneyController {
         const dateKey = toDateKey(date);
         if (!this.authService.isLoggedIn()) {
             const user = this.userSession.userData.getUserData();
-            const metrics = this.userSession.metrics.resolveMetrics(dateKey,
-                MetricTypeIds.Reflection, MetricTypeIds.Snapshots, ...stats.map(stat => stat.id));
+            const metrics = this.localMetrics(dateKey);
             return [JourneyStep.fromJson({
                 date: dateKey, userId: this.userSession.userId, userName: user.displayName,
                 userProfilePicture: user.profileImage, metrics
@@ -280,13 +312,13 @@ export class JourneyController {
         return steps;
     }
 
-    private showError(title: string) {
-        this.pulseApp.journeyDialog.update(new SettingsDialogModel({ title, state: "error" }));
+    private localMetrics(dateKey: DateKey) {
+        return this.userSession.metrics.resolveMetrics(dateKey,
+            MetricTypeIds.Reflection, MetricTypeIds.Snapshots, ...stats.map(stat => stat.id));
     }
 
-    async publish(date: Date, previous: JourneyStep | undefined, onSaved: () => Promise<void>, statsOnly = false) {
-        const dialog = this.pulseApp.journeyDialog;
-        const dateKey = toDateKey(date);
+    async publish(args: PublishArgs) {
+        const { dateKey, dialog, previous, statsOnly } = args;
         if (!this.authService.isLoggedIn()) {
             dialog.update(new SettingsDialogModel({
                 title: "Sign in to publish", message: "Sign in from Me to share your day in Journey."
@@ -294,81 +326,89 @@ export class JourneyController {
             return;
         }
 
-        const loading = new SettingsDialogModel({ title: "Loading shared stats…", state: "busy", dismissLabel: "Cancel" });
-        dialog.update(loading);
-        try {
-            if (!statsOnly && !await this.cloudSyncService.sync(date)) {
-                if (dialog.isShowing(loading)) this.showError("Couldn’t sync your day");
+        let metrics: Partial<MetricTypes>;
+        if (statsOnly) {
+            const loading = new SettingsDialogModel({ title: "Loading shared stats…", state: "busy", dismissLabel: "Cancel" });
+            dialog.update(loading);
+            try {
+                metrics = await this.api.getMetrics(dateKey) ?? {};
+            } catch {
+                if (dialog.isShowing(loading)) {
+                    dialog.update(new SettingsDialogModel({ title: "Couldn’t load shared stats", state: "error" }));
+                }
                 return;
             }
-            const metrics = await this.api.getMetrics(dateKey) ?? {};
             if (!dialog.isShowing(loading)) return;
-
-            const selected = new Set<MetricTypeId>();
-            const choices: SettingRowModel[] = [];
-            for (const { id, name, unit } of stats) {
-                const value = this.statValue(metrics, id, unit);
-                if (!value) continue;
-                if (previous?.metrics[id] != null) selected.add(id);
-                choices.push(new SettingRowModel({
-                    iconClass: ICONS.Unchecked, labelStr: name, value, isChecked: () => selected.has(id),
-                    onClick: () => {
-                        if (selected.has(id)) selected.delete(id);
-                        else selected.add(id);
-                    }
-                }));
-            }
-
-            const entry = statsOnly ? previous?.metrics : metrics;
-            const hasJournal = entry?.Reflection?.trim() || entry?.Snapshots?.length;
-            if (!choices.length && !hasJournal) {
-                dialog.update(new SettingsDialogModel({ title: "Nothing to share", message: "Add a reflection, photo or stats in My Day." }));
-                return;
-            }
-
-            const model = new SettingsDialogModel({
-                title: "Shared stats",
-                message: statsOnly
-                    ? "Only checked stats will be shared. Your published reflection and photos stay the same."
-                    : "Your reflection, photos and checked stats will be visible to everyone in Journey.",
-                choices,
-                actions: [new ActionButtonModel({
-                    labelStr: statsOnly ? "Save changes" : previous ? "Update" : "Publish",
-                    iconClass: ICONS.PublishToServer,
-                    onClick: async () => {
-                        if (!selected.size && !hasJournal) {
-                            dialog.update(new SettingsDialogModel({
-                                title: "Choose a stat", message: "This day has no reflection or photos to share.",
-                                dismissLabel: "Back", onDismiss: () => dialog.update(model)
-                            }));
-                            return;
-                        }
-                        await this.saveEntry(dateKey, [...selected], statsOnly, onSaved);
-                    }
-                })]
-            });
-            dialog.update(model);
-        } catch {
-            if (dialog.isShowing(loading)) this.showError("Couldn’t load shared stats");
+        } else {
+            metrics = this.localMetrics(dateKey);
         }
+
+        const selected = new Set<MetricTypeId>();
+        const choices: SettingRowModel[] = [];
+        for (const { id, name, unit } of stats) {
+            const value = this.statValue(metrics, id, unit);
+            if (!value) continue;
+            if (previous?.metrics[id] != null) selected.add(id);
+            choices.push(new SettingRowModel({
+                iconClass: ICONS.Unchecked, labelStr: name, value, isChecked: () => selected.has(id),
+                onClick: () => {
+                    if (selected.has(id)) selected.delete(id);
+                    else selected.add(id);
+                }
+            }));
+        }
+
+        const entry = statsOnly ? previous?.metrics : metrics;
+        const hasJournal = entry?.Reflection?.trim() || entry?.Snapshots?.length;
+        if (!choices.length && !hasJournal) {
+            dialog.update(new SettingsDialogModel({ title: "Nothing to share", message: "Add a reflection, photo or stats in My Day." }));
+            return;
+        }
+
+        const model = new SettingsDialogModel({
+            title: "Shared stats",
+            message: statsOnly
+                ? "Only checked stats will be shared. Your published reflection and photos stay the same."
+                : "Your reflection, photos and checked stats will be visible to everyone in Journey.",
+            choices,
+            actions: [new ActionButtonModel({
+                labelStr: statsOnly ? "Save changes" : previous ? "Update" : "Publish",
+                iconClass: ICONS.PublishToServer,
+                onClick: async () => {
+                    if (!selected.size && !hasJournal) {
+                        dialog.update(new SettingsDialogModel({
+                            title: "Choose a stat", message: "This day has no reflection or photos to share.",
+                            dismissLabel: "Back", onDismiss: () => dialog.update(model)
+                        }));
+                        return;
+                    }
+                    await this.saveEntry(args, [...selected]);
+                }
+            })]
+        });
+        dialog.update(model);
     }
 
-    private async saveEntry(dateKey: string, selected: MetricTypeId[], statsOnly: boolean, onSaved: () => Promise<void>) {
-        const dialog = this.pulseApp.journeyDialog;
+    private async saveEntry(args: PublishArgs, selected: MetricTypeId[]) {
+        const { dateKey, dialog, statsOnly = false } = args;
         const saving = new SettingsDialogModel({ state: "busy", title: "Saving…", dismissLabel: "Hide" });
         dialog.update(saving);
         try {
-            const saved = await this.api.putJournalStep(dateKey, selected, statsOnly);
-            if (!saved) {
-                if (dialog.isShowing(saving)) this.showError("Couldn’t save shared stats");
-                return;
+            if (!statsOnly) {
+                await this.cloudSyncService.uploadMetrics(dateKey, [
+                    MetricTypeIds.Reflection, MetricTypeIds.Snapshots, ...selected
+                ]);
             }
+            const saved = await this.api.putJournalStep(dateKey, selected, statsOnly);
+            if (!saved) throw new Error("Journey entry was not saved");
         } catch {
-            if (dialog.isShowing(saving)) this.showError("Couldn’t save shared stats");
+            if (dialog.isShowing(saving)) {
+                dialog.update(new SettingsDialogModel({ title: "Couldn’t save shared stats", state: "error" }));
+            }
             return;
         }
         if (dialog.isShowing(saving)) dialog.close();
-        await onSaved();
+        await args.onSaved();
     }
 
     private statValue(metrics: Partial<MetricTypes>, id: MetricTypeId, unit: string) {
