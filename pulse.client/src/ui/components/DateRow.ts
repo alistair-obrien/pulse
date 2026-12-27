@@ -1,4 +1,4 @@
-import { isSameDay } from "../../utils/DateUtils";
+import { periodKey } from "../../utils/DateUtils";
 import { Component, ComponentModel } from "./Component";
 
 export class DateRowModel extends ComponentModel<DateRow> {
@@ -7,18 +7,24 @@ export class DateRowModel extends ComponentModel<DateRow> {
     readonly date: Date;
     readonly minDate:Date;
     readonly maxDate:Date;
+    readonly monthly: boolean;
+    readonly onPeriodChange?: (monthly: boolean) => void;
     onDateChangeRequest?: (date: Date) => void;
 
     constructor(args: { 
         date: Date;
         minDate:Date;
         maxDate:Date; 
+        monthly?: boolean;
+        onPeriodChange?: (monthly: boolean) => void;
         onDateChangeRequest?: (date: Date) => void
     }) {
         super();
         this.date = args.date;
         this.minDate = args.minDate;
         this.maxDate = args.maxDate;
+        this.monthly = args.monthly ?? false;
+        this.onPeriodChange = args.onPeriodChange;
         this.onDateChangeRequest = args.onDateChangeRequest;    
     }
 }
@@ -77,40 +83,34 @@ export class DateRow extends Component<DateRowModel> {
             </svg>`
 
 
-        this.prevButton.onclick = () => this.handlePrevButtonPress();
-        this.nextButton.onclick = () => this.handleNextButtonPress();
+        this.prevButton.onclick = () => this.move(-1);
+        this.nextButton.onclick = () => this.move(1);
 
         this.root.append(this.prevButton, this.dateContainer, this.nextButton);
     }
 
     protected render(): void {
-        const weekdayFormatted = new Intl.DateTimeFormat("en-GB", {
-            weekday: "long"
-        }).format(this.model.date);
-
-        const dateFormatted = new Intl.DateTimeFormat("en-GB", {
-            day: "numeric",
-            month: "long",
-            year: "numeric"
-        }).format(this.model.date);
-        this.weekday.textContent = weekdayFormatted;
-        this.dateText.textContent = dateFormatted;
-        this.prevButton.disabled = isSameDay(this.model.date, this.model.minDate);
-        this.nextButton.disabled = isSameDay(this.model.date, this.model.maxDate);
+        const { date, monthly, minDate, maxDate } = this.model;
+        this.weekday.textContent = date.toLocaleDateString("en-GB", monthly ? { month: "long" } : { weekday: "long" });
+        this.dateText.textContent = monthly ? String(date.getFullYear()) :
+            date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+        const key = periodKey(date, monthly);
+        this.prevButton.disabled = key <= periodKey(minDate, monthly);
+        this.nextButton.disabled = key >= periodKey(maxDate, monthly);
+        this.prevButton.setAttribute("aria-label", monthly ? "Previous month" : "Previous day");
+        this.nextButton.setAttribute("aria-label", monthly ? "Next month" : "Next day");
     }
 
-    private handlePrevButtonPress() {
-        const date = new Date(this.model.date);
-        date.setDate(date.getDate() - 1);
-
-        this.model.onDateChangeRequest?.(date);
-    }
-
-    private handleNextButtonPress() {
-        const date = new Date(this.model.date);
-        date.setDate(date.getDate() + 1);
-        
-        this.model.onDateChangeRequest?.(date);
+    private move(offset: number) {
+        const { date, minDate, maxDate, monthly } = this.model;
+        const next = new Date(date);
+        if (monthly) {
+            next.setMonth(date.getMonth() + offset + 1, 0);
+            next.setDate(Math.min(date.getDate(), next.getDate()));
+        } else {
+            next.setDate(date.getDate() + offset);
+        }
+        this.model.onDateChangeRequest?.(next < minDate ? minDate : next > maxDate ? maxDate : next);
     }
 }
 

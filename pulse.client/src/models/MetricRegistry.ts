@@ -35,6 +35,15 @@ export const metricsRegistry = {
     "Reflection": {
         defaultValue: "" as string,
     },
+    "MonthlyReflection": {
+        defaultValue: { text: "", intention: "" } as { text: string; intention: string },
+    },
+    "AverageSleep": {
+        defaultValue: 0 as number,
+    },
+    "WorkoutCount": {
+        defaultValue: 0 as number,
+    },
 
     // Body
     "Weight": {

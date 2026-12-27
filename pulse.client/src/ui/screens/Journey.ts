@@ -2,6 +2,7 @@ import { Component, ComponentModel } from "../components/Component";
 import { ActionButton, ActionButtonModel } from "../components/ActionButton";
 import { ICONS } from "../components/ICONS";
 import { DateRow, type DateRowModel } from "../components/DateRow";
+import { PeriodSwitch } from "../components/PeriodSwitch";
 import { Div } from "../components/Div";
 import { HeroArea, type HeroAreaModel } from "../components/HeroArea";
 import { JourneyStepGroup, type JourneyStepGroupModel } from "../components/JourneyStepGroup";
@@ -11,6 +12,7 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
     readonly dialog = new SettingsDialog();
     private readonly hero = new HeroArea();
     private readonly dateRow = new DateRow();
+    private readonly period = new PeriodSwitch();
     readonly group = new JourneyStepGroup();
     private readonly content = new Div();
     private readonly everyone = new ActionButton();
@@ -43,7 +45,7 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
 
         this.content.className = "content";
         this.content.append(this.group);
-        this.append(banner, filter, this.content, this.dialog);
+        this.append(banner, this.period, filter, this.content, this.dialog);
     }
 
     showError(title: string) {
@@ -61,6 +63,7 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
     protected render() {
         this.hero.update(this.model.heroAreaModel);
         this.dateRow.update(this.model.dateRowModel);
+        this.period.update(this.model.dateRowModel);
         this.everyone.root.setAttribute("aria-pressed", String(!this.model.onlyMe));
         this.onlyMe.root.setAttribute("aria-pressed", String(this.model.onlyMe));
         this.count.textContent = this.model.group.label;

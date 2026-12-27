@@ -73,6 +73,9 @@ export const ICONS = {
     Journey: "ri-treasure-map-fill",
     Everyone: "ri-group-line",
     MyDay: "ri-sun-foggy-fill",
+    Monthly: "ri-calendar-2-fill",
+    Private: "ri-lock-line",
+    Summary: "ri-bar-chart-2-fill",
     Me: "ri-seedling-fill",
 
     //Workout Types

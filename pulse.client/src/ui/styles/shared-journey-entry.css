@@ -57,6 +57,18 @@
     color: var(--surface);
 }
 
+.journey-filter.period-switch {
+    flex-wrap: nowrap;
+    margin-bottom: 5px;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+
+.period-switch .action-button {
+    flex: 1;
+}
+
 .journey-filter button i,
 .journey-filter button:hover i {
     color: inherit;

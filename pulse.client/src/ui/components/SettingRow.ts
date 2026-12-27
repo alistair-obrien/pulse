@@ -7,6 +7,7 @@ export class SettingRowModel extends ComponentModel<SettingRow> {
     readonly iconClass: string;
     readonly labelStr: string;
     readonly value: string;
+    readonly imageUrl?: string;
     readonly isChecked?: () => boolean;
     readonly onClick: () => void;
 
@@ -14,6 +15,7 @@ export class SettingRowModel extends ComponentModel<SettingRow> {
         iconClass: string;
         labelStr: string;
         value?: string;
+        imageUrl?: string;
         isChecked?: () => boolean;
         onClick: () => void;
     }) {
@@ -21,6 +23,7 @@ export class SettingRowModel extends ComponentModel<SettingRow> {
         this.iconClass = args.iconClass;
         this.labelStr = args.labelStr;
         this.value = args.value ?? "";
+        this.imageUrl = args.imageUrl;
         this.isChecked = args.isChecked;
         this.onClick = args.onClick;
     }
@@ -43,6 +46,12 @@ export class SettingRow extends Component<SettingRowModel> {
         this.icon.className = this.model.iconClass;
         this.label.textContent = this.model.labelStr;
         this.value.textContent = this.model.value;
+        if (this.model.imageUrl) {
+            const thumbnail = document.createElement("img");
+            thumbnail.alt = this.model.value;
+            thumbnail.src = this.model.imageUrl;
+            this.value.replaceChildren(thumbnail);
+        }
         if (this.model.isChecked) {
             const checked = this.model.isChecked();
             this.root.setAttribute("aria-pressed", String(checked));

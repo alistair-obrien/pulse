@@ -1,4 +1,5 @@
-import { MetricTypeIdsArray, type MetricTypeId } from "../models/MetricRegistry";
+import { MetricTypeIdsArray, type MetricTypeId, type MetricTypes } from "../models/MetricRegistry";
+import { buildMonth } from "../models/Month";
 
 import * as DateUtils from "../utils/DateUtils";
 
@@ -6,6 +7,9 @@ import * as DateUtils from "../utils/DateUtils";
 import type { AuthService } from "./AuthService";
 import type { API } from "../api/API";
 import type { UserSession } from "../UserSession";
+
+const dailyMetrics = MetricTypeIdsArray.filter(id =>
+    id !== "MonthlyReflection" && id !== "AverageSleep" && id !== "WorkoutCount");
 
 export class CloudSyncService {
 
@@ -23,12 +27,35 @@ export class CloudSyncService {
         return this.authService.isLoggedIn();
     }
 
+    async loadMonth(date: DateUtils.DateKey) {
+        const metrics = this.userSession.metrics;
+        if (!this.isAvailable()) return buildMonth(date, metrics);
+
+        try {
+            const cloud = await this.api.getMonth(date);
+            if (!cloud) throw new Error("Month not available");
+            const reflection = cloud[date]?.MonthlyReflection;
+            if (reflection) metrics.setCloudMetric(date, "MonthlyReflection", reflection);
+            return buildMonth(date, metrics, cloud);
+        } catch {
+            return buildMonth(date, metrics, undefined, true);
+        }
+    }
+
+    async saveMonth(date: DateUtils.DateKey, reflection: MetricTypes["MonthlyReflection"]) {
+        if (!this.isAvailable()) return;
+        const metrics = this.userSession.metrics;
+        const saved = await this.api.setMetric(date, "MonthlyReflection", reflection);
+        if (!saved) throw new Error("Monthly reflection was not saved");
+        metrics.markMonthSaved(date, reflection);
+    }
+
     async sync(date: Date): Promise<boolean> {
         const dateKey = DateUtils.toDateKey(date);
 
         try {
             await this.uploadMetrics(dateKey);
-            this.userSession.metrics.clearPendingChanges(dateKey);
+            this.userSession.metrics.clearPendingChanges(dateKey, dailyMetrics);
             await this.downloadMetrics(dateKey);
 
             await this.uploadUserData();
@@ -51,7 +78,7 @@ export class CloudSyncService {
 
         if (!allMetrics) return;
 
-        for (const id of MetricTypeIdsArray) {
+        for (const id of dailyMetrics) {
             const value = allMetrics[id];
 
             if (value !== undefined) {
@@ -60,7 +87,7 @@ export class CloudSyncService {
         }
     }
 
-    async uploadMetrics(dateKey: DateUtils.DateKey, ids: readonly MetricTypeId[] = MetricTypeIdsArray) {
+    async uploadMetrics(dateKey: DateUtils.DateKey, ids: readonly MetricTypeId[] = dailyMetrics) {
         await Promise.all(
             ids.map(async id => {
                 const value = this.userSession.metrics.getMetricToUpload(dateKey, id);

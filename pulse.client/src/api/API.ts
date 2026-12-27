@@ -29,6 +29,10 @@ export class API {
         return this.apiClient.get(`/api/metrics/${dateKey}`);
     }
 
+    async getMonth(dateKey: DateKey) {
+        return this.apiClient.get<Record<DateKey, Partial<MetricTypes>>>(`/api/metrics/month/${dateKey}`);
+    }
+
     // Set single metric
     async setMetric<K extends MetricTypeId>(
         dateKey: DateKey,
@@ -67,10 +71,10 @@ export class API {
 
     // >>> JOURNEY <<<
     async getJourneySteps(
-        page: number, date: DateKey
+        page: number, date: DateKey, monthly = false
     ): Promise<GetJourneyStepsResponse | null> {
         const result = await this.apiClient.get<GetJourneyStepsResponse>(
-            `/api/journeysteps/${page}?date=${date}`
+            `/api/journeysteps/${page}?date=${date}&monthly=${monthly}`
         );
 
         if (!result)
@@ -83,9 +87,9 @@ export class API {
         };
     }
 
-    async getJourneyStep(date: DateKey): Promise<GetJourneyStepResponse | null> {
+    async getJourneyStep(date: DateKey, monthly = false): Promise<GetJourneyStepResponse | null> {
         const result = await this.apiClient.get<GetJourneyStepResponse>(
-            `/api/journeysteps/${date}`
+            `/api/journeysteps/${date}?monthly=${monthly}`
         );
 
         if (!result)
@@ -98,8 +102,13 @@ export class API {
         return this.apiClient.put(`/api/journeysteps/${journeyStepId}/like`); 
     }
 
-    async deleteJournalStep(dateKey: DateKey): Promise<boolean> {
-        return this.apiClient.del(`/api/journeysteps/${dateKey}`)
+    async deleteJournalStep(dateKey: DateKey, monthly = false): Promise<boolean> {
+        return this.apiClient.del(`/api/journeysteps/${dateKey}?monthly=${monthly}`)
+    }
+
+    async putMonthlyJourneyStep(dateKey: DateKey, entry: Pick<MetricTypes, "Reflection" | "Snapshots"> &
+        Partial<Pick<MetricTypes, "Steps" | "AverageSleep" | "WorkoutCount">>) {
+        return this.apiClient.put(`/api/journeysteps/${dateKey}/monthly`, entry);
     }
 
     async putJournalStep(dateKey: DateKey, metricTypeIds: MetricTypeId[], statsOnly: boolean): Promise<boolean> {

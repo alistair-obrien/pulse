@@ -93,8 +93,14 @@ export class MetricsRepository {
         this.deviceCacheStore.Set(date, id, value);
     }
 
-    clearPendingChanges(date: DateKey) {
-        this.userEditsStore.Clear(date);
+    clearPendingChanges(date: DateKey, ids: readonly MetricTypeId[]) {
+        this.userEditsStore.Clear(date, ids);
+    }
+
+    markMonthSaved(date: DateKey, value: MetricTypes["MonthlyReflection"]) {
+        this.setCloudMetric(date, "MonthlyReflection", value);
+        if (this.getMetricToUpload(date, "MonthlyReflection") === value)
+            this.userEditsStore.Remove(date, "MonthlyReflection");
     }
 }
 

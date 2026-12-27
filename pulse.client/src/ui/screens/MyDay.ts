@@ -13,6 +13,8 @@ import { HeroArea, HeroAreaModel } from "../components/HeroArea";
 import * as DateUtils from "../../utils/DateUtils";
 import { ContextMenu, type ContextMenuModel } from "../components/ContextMenu";
 import { SettingsDialog } from "../components/SettingsDialog";
+import { PeriodSwitch } from "../components/PeriodSwitch";
+import "../styles/monthly.css";
 
 export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
     readonly component = MyDayScreen;
@@ -54,6 +56,7 @@ export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
 
 export class MyDayScreen extends Component<MyDayScreenModel> {
     readonly dialog = new SettingsDialog();
+    private readonly period = new PeriodSwitch();
         
     private readonly header: MyDayHeader;
     
@@ -99,6 +102,7 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
 
         this.content.append(
             this.heroSpacer,
+            this.period,
             this.metricSectionCardsContainer,
             this.myDayActionsCard
         );
@@ -117,6 +121,12 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
     }
 
     protected render(): void {
+        const period = this.model.headerModel.dateRowModel;
+        if (this.root.classList.contains("monthly") !== period.monthly)
+            this.content.root.scrollTop = 0;
+        this.root.classList.toggle("monthly", period.monthly);
+        this.period.update(period);
+        this.myDayActionsCard.root.hidden = period.monthly;
         this.root.style.setProperty('--hero-area-visible-height', `${this.model.heroAreaVisibleHeight}px`);
         this.root.style.setProperty('--hero-area-total-height', `${this.model.heroAreaTotalHeight}px`);
 

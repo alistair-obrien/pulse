@@ -98,11 +98,12 @@ export class MetricRecordStore extends DataStore {
         );
     }
 
-    Clear(dateKey:DateKey) {
-
-        this.loadedDates.delete(dateKey);
-        delete this.metricRecordsByDate[dateKey];
-
+    Clear(dateKey: DateKey, ids: readonly MetricTypeId[]) {
+        this.EnsureLoaded(dateKey);
+        const day = this.metricRecordsByDate[dateKey];
+        if (!day) return;
+        for (const id of ids) delete day[id];
+        if (!Object.keys(day).length) delete this.metricRecordsByDate[dateKey];
         this.SaveDate(dateKey);
     }
 }

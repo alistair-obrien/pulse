@@ -3,7 +3,8 @@ import { MetricTypeIds, type MetricTypeId, type MetricTypes } from "../models/Me
 import { JourneyStep } from "../models/JourneyStep";
 import type { AuthService } from "../services/AuthService";
 import type { CloudSyncService } from "../services/CloudSyncService";
-import { getHoursAndMinutesStrFromTime, toDateKey, type DateKey } from "../utils/DateUtils";
+import { fromDateKey, getHoursAndMinutesStrFromTime, periodKey, toDateKey, type DateKey } from "../utils/DateUtils";
+import { buildMonth, monthlyText, type Month } from "../models/Month";
 import { JourneyScreen, JourneyScreenModel } from "../ui/screens/Journey";
 import { DivModel } from "../ui/components/Div";
 import { ICONS } from "../ui/components/ICONS";
@@ -47,6 +48,7 @@ const stats = [
 
 interface PublishArgs {
     dateKey: DateKey;
+    month?: Month;
     previous?: JourneyStep;
     dialog: SettingsDialog;
     statsOnly?: boolean;
@@ -80,7 +82,7 @@ export class JourneyController {
         this.model = this.buildModel(new Date());
     }
 
-    private buildModel(date: Date) {
+    private buildModel(date: Date, monthly = false) {
         const today = new Date();
         const minDate = new Date(today);
         minDate.setDate(today.getDate() - 300);
@@ -88,8 +90,9 @@ export class JourneyController {
         return new JourneyScreenModel({
             heroAreaModel: new HeroAreaModel({ imageUrl: landscape }),
             dateRowModel: new DateRowModel({
-                date, minDate, maxDate: today,
-                onDateChangeRequest: next => this.refresh(next)
+                date, minDate, maxDate: today, monthly,
+                onDateChangeRequest: next => this.refresh(next, monthly),
+                onPeriodChange: next => this.refresh(date, next)
             }),
             group: new JourneyStepGroupModel({ label: "Loading…" }),
             onlyMe: this.model?.onlyMe ?? false,
@@ -101,13 +104,13 @@ export class JourneyController {
         });
     }
 
-    async refresh(date = this.model.dateRowModel.date) {
-        const model = this.buildModel(date);
+    async refresh(date = this.model.dateRowModel.date, monthly = this.model.dateRowModel.monthly) {
+        const model = this.buildModel(date, monthly);
         this.steps = undefined;
         this.model = model;
         this.screen.update(model);
         try {
-            const steps = await this.getAllJourneySteps(date);
+            const steps = await this.getAllJourneySteps(date, monthly);
             if (model !== this.model) return;
 
             this.steps = steps;
@@ -134,15 +137,16 @@ export class JourneyController {
 
         const count = group.journeyStepCards.length;
         if (count === 0) {
-            const dateKey = toDateKey(this.model.dateRowModel.date);
+            const { date, monthly } = this.model.dateRowModel;
+            const period = monthly ? "month" : "day";
             const empty = new JourneyStepCardModel();
             const title = this.model.onlyMe && this.authService.isLoggedIn()
-                ? "You haven’t shared this day yet" : "No entries for this day";
+                ? "You haven’t shared this " + period + " yet" : "No entries for this " + period;
             empty.card.content.push(
                 new CardHeaderModel({ title, iconClass: ICONS.Reflection }),
                 new ActionButtonModel({
                     labelStr: "Write a reflection in My Day", iconClass: ICONS.Edit,
-                    onClick: () => this.pulseApp.openMyDayAtDate(dateKey)
+                    onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), monthly)
                 })
             );
             group.journeyStepCards.push(empty);
@@ -227,8 +231,16 @@ export class JourneyController {
 
         const steps = step.getMetric(MetricTypeIds.Steps);
         if (steps) row.content.push(new InlineMetricModel({
-            name: "Steps", iconClass: ICONS.Steps,
+            name: this.model.dateRowModel.monthly ? "Total steps" : "Steps", iconClass: ICONS.Steps,
             metricValue: new MetricTextModel({ value: steps.toLocaleString() })
+        }));
+        const averageSleep = step.getMetric(MetricTypeIds.AverageSleep);
+        if (averageSleep) row.content.push(new InlineMetricModel({
+            name: "Avg. sleep", iconClass: ICONS.Sleep, metricValue: new TimeSpanModel({ time: averageSleep })
+        }));
+        const workouts = step.getMetric(MetricTypeIds.WorkoutCount);
+        if (workouts) row.content.push(new InlineMetricModel({
+            name: "Workouts", iconClass: ICONS.Activity, metricValue: new MetricTextModel({ value: String(workouts) })
         }));
         const sleep = step.getMetric(MetricTypeIds.Sleep).reduce((sum, log) => sum + log.sleepHours, 0);
         if (sleep) row.content.push(new InlineMetricModel({
@@ -255,9 +267,10 @@ export class JourneyController {
     }
 
     private openOptions(step: JourneyStep) {
+        const { monthly, date } = this.model.dateRowModel;
         const menu = new ContextMenuModel({ isOpen: true, items: [] });
         if (this.authService.isLoggedIn()) {
-            menu.items.push({
+            if (!monthly) menu.items.push({
                 label: "Shared stats", iconClass: ICONS.SettingsHealth,
                 onClick: () => this.publish({
                     dateKey: step.date,
@@ -266,11 +279,12 @@ export class JourneyController {
                     statsOnly: true,
                     onSaved: () => this.refresh()
                 })
-            }, {
+            });
+            menu.items.push({
                 label: "Unpublish Journey Step", iconClass: ICONS.Delete,
                 onClick: async () => {
                     try {
-                        await this.api.deleteJournalStep(step.date);
+                        await this.api.deleteJournalStep(step.date, monthly);
                         await this.refresh();
                     } catch {
                         if (this.steps?.includes(step)) this.screen.showError("Couldn’t unpublish entry");
@@ -280,21 +294,24 @@ export class JourneyController {
         }
         menu.items.push({
             label: "Edit in My Day", iconClass: ICONS.Edit,
-            onClick: () => this.pulseApp.openMyDayAtDate(step.date)
+            onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), monthly)
         });
         this.pulseApp.openContextMenu(menu);
     }
 
-    async getJourneyStep(date: Date) {
+    async getJourneyStep(date: Date, monthly = false) {
         if (!this.authService.isLoggedIn()) return undefined;
-        return (await this.api.getJourneyStep(toDateKey(date)))?.journeyStep;
+        return (await this.api.getJourneyStep(periodKey(date, monthly), monthly))?.journeyStep;
     }
 
-    private async getAllJourneySteps(date: Date) {
-        const dateKey = toDateKey(date);
+    private async getAllJourneySteps(date: Date, monthly: boolean) {
+        const dateKey = periodKey(date, monthly);
         if (!this.authService.isLoggedIn()) {
             const user = this.userSession.userData.getUserData();
-            const metrics = this.localMetrics(dateKey);
+            const metrics = monthly ? {
+                Reflection: monthlyText(buildMonth(dateKey, this.userSession.metrics),
+                    this.userSession.metrics.resolveMetric(dateKey, MetricTypeIds.MonthlyReflection))
+            } : this.localMetrics(dateKey);
             return [JourneyStep.fromJson({
                 date: dateKey, userId: this.userSession.userId, userName: user.displayName,
                 userProfilePicture: user.profileImage, metrics
@@ -304,7 +321,7 @@ export class JourneyController {
         const steps: JourneyStep[] = [];
         let page = 0;
         while (true) {
-            const result = await this.api.getJourneySteps(page, dateKey);
+            const result = await this.api.getJourneySteps(page, dateKey, monthly);
             if (!result) break;
             steps.push(...result.journeySteps.filter(step => step.date === dateKey));
             if (++page >= result.pages) break;
@@ -321,10 +338,12 @@ export class JourneyController {
         const { dateKey, dialog, previous, statsOnly } = args;
         if (!this.authService.isLoggedIn()) {
             dialog.update(new SettingsDialogModel({
-                title: "Sign in to publish", message: "Sign in from Me to share your day in Journey."
+                title: "Sign in to publish", message: "Sign in from Me to share your reflection in Journey."
             }));
             return;
         }
+
+        if (args.month) return this.publishMonth(args, args.month);
 
         let metrics: Partial<MetricTypes>;
         if (statsOnly) {
@@ -382,28 +401,89 @@ export class JourneyController {
                         }));
                         return;
                     }
-                    await this.saveEntry(args, [...selected]);
+                    await this.saveDailyEntry(args, [...selected]);
                 }
             })]
         });
         dialog.update(model);
     }
 
-    private async saveEntry(args: PublishArgs, selected: MetricTypeId[]) {
-        const { dateKey, dialog, statsOnly = false } = args;
-        const saving = new SettingsDialogModel({ state: "busy", title: "Saving…", dismissLabel: "Hide" });
-        dialog.update(saving);
-        try {
+    private publishMonth(args: PublishArgs, month: Month) {
+        const { dateKey, previous, dialog } = args;
+        const reflection = this.userSession.metrics.resolveMetric(dateKey, MetricTypeIds.MonthlyReflection);
+        const text = monthlyText(month, reflection);
+        if (!text) {
+            dialog.update(new SettingsDialogModel({ title: "Write a monthly reflection first" }));
+            return;
+        }
+
+        const choices: SettingRowModel[] = [];
+        const selected = new Set<string>();
+        const choice = (key: string, labelStr: string, value: string, checked: boolean, imageUrl?: string) => {
+            if (checked) selected.add(key);
+            choices.push(new SettingRowModel({
+                labelStr, value, imageUrl, iconClass: ICONS.Unchecked, isChecked: () => selected.has(key),
+                onClick: () => {
+                    if (selected.has(key)) selected.delete(key);
+                    else selected.add(key);
+                }
+            }));
+        };
+        const photos = previous?.getMetric(MetricTypeIds.Snapshots) ?? [];
+        const numbers = new Map<DateKey, number>();
+        month.moments.forEach((moment, index) => {
+            const date = fromDateKey(moment.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+            const number = (numbers.get(moment.date) ?? 0) + 1;
+            numbers.set(moment.date, number);
+            choice(String(index), "Photo · " + date, "#" + number,
+                photos.some(photo => photo.imageUrl === moment.imageUrl), moment.imageUrl);
+        });
+        if (month.steps) choice("Steps", "Total steps", month.steps.toLocaleString(), !!previous?.metrics.Steps);
+        if (month.averageSleep) choice("AverageSleep", "Avg. sleep", getHoursAndMinutesStrFromTime(month.averageSleep), !!previous?.metrics.AverageSleep);
+        if (month.workouts) choice("WorkoutCount", "Workouts", String(month.workouts), !!previous?.metrics.WorkoutCount);
+
+        dialog.update(new SettingsDialogModel({
+            title: "Share " + fromDateKey(dateKey).toLocaleDateString("en-GB", { month: "long" }) + "?",
+            message: "Everyone in Journey will see your monthly reflection, next month’s intention and only the photos and stats you select.",
+            choices,
+            actions: [new ActionButtonModel({
+                labelStr: previous ? "Update" : "Publish", iconClass: ICONS.PublishToServer,
+                onClick: () => this.saveEntry(args, async () => {
+                    await this.cloudSyncService.saveMonth(dateKey, reflection);
+                    return this.api.putMonthlyJourneyStep(dateKey, {
+                        Reflection: text,
+                        Snapshots: month.moments.filter((_, i) => selected.has(String(i))).map(({ imageUrl }) => ({ imageUrl })),
+                        Steps: selected.has("Steps") ? month.steps : undefined,
+                        AverageSleep: selected.has("AverageSleep") ? month.averageSleep : undefined,
+                        WorkoutCount: selected.has("WorkoutCount") ? month.workouts : undefined
+                    });
+                })
+            })]
+        }));
+    }
+
+    private async saveDailyEntry(args: PublishArgs, selected: MetricTypeId[]) {
+        const { dateKey, statsOnly = false } = args;
+        return this.saveEntry(args, async () => {
             if (!statsOnly) {
                 await this.cloudSyncService.uploadMetrics(dateKey, [
                     MetricTypeIds.Reflection, MetricTypeIds.Snapshots, ...selected
                 ]);
             }
-            const saved = await this.api.putJournalStep(dateKey, selected, statsOnly);
+            return this.api.putJournalStep(dateKey, selected, statsOnly);
+        });
+    }
+
+    private async saveEntry(args: PublishArgs, save: () => Promise<unknown>) {
+        const { dialog } = args;
+        const saving = new SettingsDialogModel({ state: "busy", title: "Saving…", dismissLabel: "Hide" });
+        dialog.update(saving);
+        try {
+            const saved = await save();
             if (!saved) throw new Error("Journey entry was not saved");
         } catch {
             if (dialog.isShowing(saving)) {
-                dialog.update(new SettingsDialogModel({ title: "Couldn’t save shared stats", state: "error" }));
+                dialog.update(new SettingsDialogModel({ title: "Couldn’t save Journey entry", state: "error" }));
             }
             return;
         }

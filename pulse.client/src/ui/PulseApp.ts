@@ -145,7 +145,16 @@ export class PulseApp {
             new ActionButtonModel({
                 labelStr: "Journey", 
                 iconClass: ICONS.Journey, 
-                onClick: () => { this.journeyController.refresh(); this.changeScreen(this.journeyController.screen); }
+                onClick: () => {
+                    const myDay = this.myDayController;
+                    if (myDay.screen.root.classList.contains("active")) {
+                        const { date, monthly } = myDay.model.headerModel.dateRowModel;
+                        void this.journeyController.refresh(date, monthly);
+                    } else {
+                        void this.journeyController.refresh();
+                    }
+                    this.changeScreen(this.journeyController.screen);
+                }
         }));
         footer.appendButton(journeyButton);
 
@@ -154,7 +163,16 @@ export class PulseApp {
             new ActionButtonModel({
                 labelStr: "My Day", 
                 iconClass: ICONS.MyDay, 
-                onClick: () => { this.myDayController.refresh(); this.changeScreen(this.myDayController.screen); }
+                onClick: () => {
+                    const journey = this.journeyController;
+                    if (journey.screen.root.classList.contains("active")) {
+                        const { date, monthly } = journey.model.dateRowModel;
+                        void this.myDayController.loadDate(date, monthly);
+                    } else {
+                        void this.myDayController.refresh();
+                    }
+                    this.changeScreen(this.myDayController.screen);
+                }
         }));
         footer.appendButton(myDayButton);
 
@@ -210,8 +228,8 @@ export class PulseApp {
     }
     
     // Probabky want screen controller
-    openMyDayAtDate(date: string) {
-        this.myDayController.transitionToDate(fromDateKey(date), "left");
+    openMyDayAtDate(date: string, monthly = false) {
+        this.myDayController.transitionToDate(fromDateKey(date), "left", monthly);
         this.changeScreen(this.myDayController.screen)
     }
 

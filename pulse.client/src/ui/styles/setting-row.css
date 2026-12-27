@@ -45,6 +45,14 @@
 .setting-row[aria-pressed] i:last-child { display: none; }
 .setting-row[aria-pressed] small { flex-shrink: 0; }
 
+.setting-row small img {
+    display: block;
+    width: 52px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+
 .setting-row small {
     margin-left: auto;
     max-width: 38%;

@@ -19,6 +19,10 @@ export function fromDateKey(dateKey: DateKey): Date {
     return new Date(year, month - 1, day);
 }
 
+export function periodKey(date: Date, monthly: boolean): DateKey {
+    return toDateKey(monthly ? new Date(date.getFullYear(), date.getMonth(), 1) : date);
+}
+
 // Returns the UTC range covering exactly one local calendar day.
 export function getLocalDayUtcRange(date = new Date()): UtcDateRange {
     const start = new Date(date);
