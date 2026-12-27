@@ -23,5 +23,3 @@ dist-ssr
 *.sln
 *.sw?
 /oraclejdk*
-/test-results/
-/playwright-report/

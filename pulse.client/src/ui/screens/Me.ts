@@ -1,110 +1,80 @@
-import { Component } from '../components/Component';
-import googleLogo from '../assets/google.svg';
-import '../styles/me.css';
-
-export interface Setting {
-    label: string;
-    icon: string;
-    value?: string | boolean;
-    select: () => void;
-}
-
-export interface MeScreenModel {
-    displayName: string;
-    photo?: string;
-    signedIn: boolean;
-    editName: () => void;
-    accountAction: () => void;
-    connections: Setting[];
-    preferences: Setting[];
-    about: Setting;
-}
-
-function icon(name: string) {
-    const element = document.createElement('i');
-    element.className = 'ri-' + name;
-    element.setAttribute('aria-hidden', 'true');
-    return element;
-}
-
-function settingGroup(items: Setting[], title?: string) {
-    const section = document.createElement('section');
-    if (title) {
-        const heading = document.createElement('h3');
-        heading.textContent = title;
-        section.append(heading);
-    }
-    const group = document.createElement('div');
-    group.className = 'me-group';
-    for (const item of items) {
-        const button = document.createElement('button');
-        button.onclick = item.select;
-        button.append(icon(item.icon), item.label);
-        const value = document.createElement('span');
-        if (typeof item.value === 'boolean') {
-            button.setAttribute('role', 'switch');
-            button.setAttribute('aria-checked', String(item.value));
-            value.className = 'me-switch';
-            button.append(value);
-        } else {
-            value.textContent = item.value ?? '';
-            button.append(value, icon('arrow-right-s-line'));
-        }
-        group.append(button);
-    }
-    section.append(group);
-    return section;
-}
+import "../styles/me.css";
+import { Component, ComponentModel } from "../components/Component";
+import { Div, DivModel } from "../components/Div";
+import { ICONS } from "../components/ICONS";
+import { ProfileThumbnail, type ProfileThumbnailModel } from "../components/ProfileThumbnail";
+import { SettingsDialog } from "../components/SettingsDialog";
 
 export class MeScreen extends Component<MeScreenModel> {
+    readonly dialog = new SettingsDialog();
+
+    private readonly profile = document.createElement("button");
+    private readonly avatar = document.createElement("span");
+    private readonly thumbnail = new ProfileThumbnail();
+    private readonly name = document.createElement("strong");
+    private readonly status = document.createElement("small");
+    private readonly menu = new Div();
+
     constructor() {
         super();
-        this.root.className = 'me-screen';
+        this.root.className = "screen-container";
+
+        const container = new Div();
+        container.className = "me-screen";
+        const header = document.createElement("header");
+        const title = document.createElement("h2");
+        title.textContent = "Me";
+
+        this.profile.className = "me-profile";
+        this.avatar.className = "me-avatar";
+        const identity = document.createElement("span");
+        identity.className = "me-identity";
+        identity.append(this.name, this.status);
+        const edit = document.createElement("i");
+        edit.className = ICONS.EditTextField;
+        this.profile.append(this.avatar, identity, edit);
+        header.append(title, this.profile);
+        container.append(header, this.menu);
+        this.append(container, this.dialog);
     }
 
-    protected render() {
-        const m = this.model;
-        const hero = document.createElement('header');
-        hero.innerHTML = `<h2>Me</h2>
-            <button class="me-profile" aria-label="Edit display name">
-                <span class="me-avatar"></span>
-                <span class="me-identity"><strong></strong><small></small></span>
-                <i aria-hidden="true" class="ri-pencil-line"></i>
-            </button>`;
-        hero.querySelector('button')!.onclick = m.editName;
-        hero.querySelector('strong')!.textContent = m.displayName || 'Your profile';
-        hero.querySelector('small')!.textContent = m.signedIn ? 'Signed in with Google' : 'Local profile';
-        const avatar = hero.querySelector('.me-avatar')!;
-        if (m.photo) {
-            const photo = document.createElement('img');
-            photo.alt = '';
-            photo.src = m.photo;
-            avatar.append(photo);
-        } else if (m.displayName) {
-            avatar.textContent = Array.from(m.displayName)[0].toUpperCase();
+    protected render(): void {
+        const { displayName, profileImage, signedIn, onEditName, menu } = this.model;
+        this.name.textContent = displayName || "Your profile";
+        this.status.textContent = signedIn ? "Signed in" : "Local profile";
+        this.profile.onclick = onEditName;
+        if (profileImage) {
+            this.thumbnail.update(profileImage);
+            this.avatar.replaceChildren(this.thumbnail.root);
+        } else if (displayName) {
+            this.avatar.textContent = Array.from(displayName)[0].toUpperCase();
         } else {
-            avatar.append(icon('seedling-fill'));
+            const icon = document.createElement("i");
+            icon.className = ICONS.AppLogo;
+            this.avatar.replaceChildren(icon);
         }
+        this.menu.update(menu);
+    }
+}
 
-        const menu = document.createElement('div');
-        menu.className = 'me-menu';
-        const account = document.createElement('button');
-        account.className = 'me-account';
-        account.onclick = m.accountAction;
-        if (m.signedIn) {
-            account.append(icon('logout-box-r-line'), 'Sign out');
-        } else {
-            const logo = document.createElement('img');
-            logo.src = googleLogo;
-            logo.alt = '';
-            account.append(logo, 'Sign in with Google');
-        }
-        menu.append(account, settingGroup(m.connections, 'Connections'),
-            settingGroup(m.preferences, 'Preferences'), settingGroup([m.about]));
+export class MeScreenModel extends ComponentModel<MeScreen> {
+    readonly component = MeScreen;
+    readonly menu = new DivModel({ className: "me-menu" });
+    readonly displayName: string;
+    readonly profileImage?: ProfileThumbnailModel;
+    readonly signedIn: boolean;
+    readonly onEditName: () => void;
 
-        const buttons = () => Array.from(this.root.querySelectorAll('button'));
-        const focused = buttons().findIndex(button => button === document.activeElement);
-        this.root.replaceChildren(hero, menu);
-        buttons()[focused]?.focus({ preventScroll: true });
+    constructor(args: {
+        displayName: string;
+        profileImage?: ProfileThumbnailModel;
+        signedIn: boolean;
+        onEditName: () => void;
+    }) {
+        super();
+        this.displayName = args.displayName;
+        this.profileImage = args.profileImage;
+        this.signedIn = args.signedIn;
+        this.onEditName = args.onEditName;
     }
 }

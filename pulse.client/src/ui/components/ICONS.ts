@@ -6,7 +6,7 @@ export const ICONS = {
     // Auth
     LoggedIn: "",
     LoggedOut: "",
-    LogOut: "",
+    LogOut: "ri-logout-box-r-line",
 
     GoogleLogin: "ri-google-fill",
     FacebookLogin: "ri-facebook-circle-fill",
@@ -20,6 +20,16 @@ export const ICONS = {
     // System
     Update: "ri-mobile-download-fill",
     Configure: "ri-settings-4-fill",
+
+    // Settings
+    SettingsCloud: "ri-cloud-line",
+    SettingsHealth: "ri-heart-pulse-line",
+    SettingsPhoto: "ri-image-line",
+    SettingsName: "ri-user-line",
+    SettingsNext: "ri-arrow-right-s-line",
+    Loading: "ri-loader-4-line",
+    CloudError: "ri-cloud-off-line",
+    Success: "ri-check-line",
 
     // Platforms
     Android: "ri-android-fill",

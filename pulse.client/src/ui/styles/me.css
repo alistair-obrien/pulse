@@ -4,8 +4,8 @@
     --me-pale: #e7eee3;
     height: 100%;
     overflow-y: auto;
-    color: #25342a;
-    background: #f5f3eb;
+    color: var(--primary-text);
+    background: var(--surface);
     font: 650 14px Manrope, sans-serif;
 }
 
@@ -51,7 +51,7 @@
 
 .me-profile .me-avatar,
 .me-profile > i,
-.me-group i:first-child {
+.setting-row i:first-child {
     display: grid;
     flex: none;
     place-items: center;
@@ -61,15 +61,15 @@
 .me-profile .me-avatar {
     width: 54px;
     height: 54px;
-    background: #f6efdc;
-    color: #345643;
+    background: var(--primary-text-light);
+    color: var(--me-accent);
     font-size: 24px;
     border: 2px solid #fffffff0;
     box-shadow: 0 0 0 3px #ffffff25;
     overflow: hidden;
 }
 
-.me-avatar img { width: 54px; height: 54px; object-fit: cover; }
+.me-avatar .profile-thumbnail { width: 100%; height: 100%; }
 .me-avatar i { font-size: 26px; }
 .me-identity { min-width: 0; text-align: left; }
 
@@ -85,7 +85,7 @@
     display: block;
     margin-top: 3px;
     font-weight: 550;
-    color: #f2f4e7;
+    color: var(--primary-text-light);
 }
 
 .me-profile > i {
@@ -97,14 +97,31 @@
 
 .me-menu { padding: 0 5% 18px; }
 
-.me-menu .me-account {
+.me-account:not(:empty) {
     position: relative;
     margin-top: -23px;
+    display: grid;
+    gap: 10px;
+}
+
+.me-account .action-button {
+    flex-direction: row;
+    justify-content: center;
     background: white;
     border-radius: 24px;
     box-shadow: 0 5px 12px #2b3a2712;
-    justify-content: center;
     font-weight: 750;
+}
+
+.me-account .action-button span { font-size: inherit; }
+.me-account .action-button i { color: var(--me-accent); }
+
+.me-account .ri-google-fill::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    background: url("../assets/google.svg") center / contain no-repeat;
 }
 
 .me-menu h3 {
@@ -115,20 +132,20 @@
     letter-spacing: 1.45px;
 }
 
-.me-menu section:last-child { margin-top: 16px; }
-
-.me-group {
+.me-menu .card {
+    margin: 0;
+    gap: 0;
     padding: 0 14px;
-    border: 1px solid #e6e6dc;
+    border: 1px solid var(--elevated-card);
     background: #fffefa;
     border-radius: 17px;
-    box-shadow: 0 2px 4px #403b2d05;
 }
 
-.me-group button { min-height: 54px; text-align: left; }
-.me-group button + button { border-top: 1px solid #e9eae2; }
+.me-menu .card + .card { margin-top: 16px; }
+.me-menu .setting-row { min-height: 54px; text-align: left; }
+.setting-row + .setting-row { border-top: 1px solid var(--elevated-card); }
 
-.me-group i:first-child {
+.setting-row i:first-child {
     border-radius: 10px;
     color: var(--me-accent);
     background: var(--me-pale);
@@ -136,53 +153,15 @@
     height: 32px;
 }
 
-.me-group i:last-child { margin-left: -6px; color: var(--me-muted); }
+.setting-row i:last-child { margin-left: -6px; color: var(--me-muted); }
 
-.me-group span {
+.setting-row small {
     margin-left: auto;
+    max-width: 38%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--me-muted);
     font-size: 12px;
     font-weight: 550;
-}
-
-.me-switch {
-    flex: none;
-    width: 39px;
-    height: 23px;
-    border-radius: 15px;
-    background: #c8cec8;
-}
-
-.me-switch::before {
-    content: '';
-    display: block;
-    margin: 3px;
-    width: 17px;
-    height: 17px;
-    border-radius: 50%;
-    background: white;
-    box-shadow: 0 1px 4px #31432b20;
-}
-
-.me-group [aria-checked=true] .me-switch { background: var(--me-accent); }
-.me-group [aria-checked=true] .me-switch::before { transform: translateX(16px); }
-
-.app:has(.me-screen.active) .footer {
-    background: #fffdf8;
-    border: 0;
-    border-top: 1px solid #e9eae2;
-    color: #616e63;
-}
-
-.app:has(.me-screen.active) .footer-inner { padding-block: 2px; }
-.app:has(.me-screen.active) .footer .action-button i { color: inherit; }
-.app:has(.me-screen.active) .footer .action-button:last-child {
-    color: #39624e;
-    font-weight: 700;
-}
-
-.app:has(.me-screen.active) .footer .action-button:last-child i {
-    background: #e7eee3;
-    border-radius: 15px;
-    padding: 0 15px;
 }

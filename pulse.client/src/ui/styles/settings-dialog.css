@@ -1,10 +1,12 @@
 .settings-dialog {
+    --dialog-accent: #9b492d;
+    --dialog-tint: #f9e5d5;
     width: min(87vw, 338px);
     box-sizing: border-box;
     border: 0;
     padding: 28px 22px 22px;
     border-radius: 24px;
-    color: #392f29;
+    color: var(--primary-text);
     background: #fffbf6;
     box-shadow: 0 16px 42px #161e1b30;
     text-align: center;
@@ -23,7 +25,7 @@
 }
 
 .settings-dialog p {
-    color: #79685c;
+    color: var(--secondary-text);
     line-height: 1.6;
     margin: 0 0 22px;
     overflow-wrap: anywhere;
@@ -37,8 +39,8 @@
     width: 58px;
     height: 58px;
     font-size: 28px;
-    color: #9b492d;
-    background: #f9e5d5;
+    color: var(--dialog-accent);
+    background: var(--dialog-tint);
 }
 
 .settings-dialog .error {
@@ -53,7 +55,6 @@
 
 .settings-dialog input,
 .settings-dialog button {
-    display: block;
     box-sizing: border-box;
     width: 100%;
     min-height: 46px;
@@ -65,23 +66,30 @@
     margin: 16px 0;
     padding: 10px 12px;
     font-size: 16px;
-    border: 1px solid #dcccc0;
+    border: 1px solid var(--border);
 }
 
 .settings-dialog button {
+    flex-direction: row;
+    justify-content: center;
     border: 0;
-    color: #9b492d;
-    background: #f9e5d5;
+    color: var(--dialog-accent);
+    background: var(--dialog-tint);
     font-weight: 750;
     cursor: pointer;
 }
 
-.settings-dialog .primary {
+.settings-dialog button span { font-size: inherit; }
+.settings-dialog button i[class=""] { display: none; }
+.settings-dialog button i { color: inherit; font-size: 18px; }
+.settings-dialog .dialog-actions button + button { margin-top: 6px; }
+.settings-dialog .dialog-actions button,
+.settings-dialog .success ~ button {
     color: white;
-    background: #9b492d;
+    background: var(--dialog-accent);
 }
 
-.settings-dialog button + button {
+.settings-dialog .dialog-actions:not(:empty) + button {
     background: transparent;
     margin-top: 6px;
 }

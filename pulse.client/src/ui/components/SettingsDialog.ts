@@ -1,91 +1,114 @@
-import '../styles/settings-dialog.css';
+import "../styles/settings-dialog.css";
+import { ActionButton, ActionButtonModel } from "./ActionButton";
+import { Component, ComponentModel } from "./Component";
+import { Div, DivModel } from "./Div";
+import { ICONS } from "./ICONS";
 
-type Action = { label: string; run: () => void };
+type DialogState = "busy" | "error" | "success";
 
-interface DialogOptions {
-    title: string;
-    message?: string;
-    state?: 'busy' | 'error' | 'success';
-    primary?: Action;
-    dismiss?: string;
-    onDismiss?: () => void;
-    field?: HTMLInputElement;
+export class SettingsDialogModel extends ComponentModel<SettingsDialog> {
+    readonly component = SettingsDialog;
+    readonly title: string;
+    readonly message: string;
+    readonly state?: DialogState;
+    readonly field?: { value: string; type: "text" | "password" };
+    readonly actions = new DivModel({ className: "dialog-actions" });
+    readonly dismissLabel: string;
+    readonly onDismiss?: () => void;
+
+    constructor(args: {
+        title: string;
+        message?: string;
+        state?: DialogState;
+        field?: { value: string; type: "text" | "password" };
+        actions?: ActionButtonModel[];
+        dismissLabel?: string;
+        onDismiss?: () => void;
+    }) {
+        super();
+        this.title = args.title;
+        this.message = args.message ?? "";
+        this.state = args.state;
+        this.field = args.field;
+        this.actions.content = args.actions ?? [];
+        this.dismissLabel = args.dismissLabel ?? (args.actions?.length ? "Cancel" : "Done");
+        this.onDismiss = args.onDismiss;
+    }
 }
 
-/** Keep one native modal open across progress, retry and completion. */
-export class SettingsDialog {
-    private readonly dialog = document.createElement('dialog');
-    private readonly form = document.createElement('form');
+export class SettingsDialog extends Component<SettingsDialogModel> {
+    private readonly dialog: HTMLDialogElement;
+    private readonly mark = document.createElement("span");
+    private readonly icon = document.createElement("i");
+    private readonly title = document.createElement("h2");
+    private readonly message = document.createElement("p");
+    private readonly input = document.createElement("input");
+    private readonly actions = new Div();
+    private readonly dismissButton = new ActionButton();
 
     constructor() {
-        this.dialog.className = 'settings-dialog';
-        this.dialog.setAttribute('aria-labelledby', 'settings-dialog-title');
-        this.dialog.append(this.form);
-    }
+        super("dialog");
+        this.dialog = this.root as HTMLDialogElement;
+        this.dialog.className = "settings-dialog";
+        this.title.id = "settings-dialog-title";
+        this.title.setAttribute("aria-live", "polite");
+        this.dialog.setAttribute("aria-labelledby", this.title.id);
+        this.mark.append(this.icon);
+        this.mark.setAttribute("aria-hidden", "true");
+        this.append(this.mark, this.title, this.message, this.input, this.actions, this.dismissButton);
 
-    show(options: DialogOptions) {
-        const { state, title, message, primary, field } = options;
-        const dismiss = () => {
-            this.close();
-            options.onDismiss?.();
-        };
         this.dialog.oncancel = event => {
             event.preventDefault();
-            dismiss();
+            this.dismiss();
         };
-        this.form.onsubmit = event => {
-            event.preventDefault();
-            primary?.run();
+        this.input.oninput = () => {
+            if (this.model.field) this.model.field.value = this.input.value;
         };
-        this.form.replaceChildren();
-        if (state) {
-            const mark = document.createElement('span');
-            mark.className = 'dialog-mark ' + state;
-            mark.setAttribute('aria-hidden', 'true');
-            const icon = document.createElement('i');
-            icon.className = { busy: 'ri-loader-4-line', error: 'ri-cloud-off-line', success: 'ri-check-line' }[state];
-            mark.append(icon);
-            this.form.append(mark);
-        }
+        this.input.onkeydown = event => {
+            if (event.key === "Enter" && !event.isComposing) {
+                event.preventDefault();
+                this.actions.root.querySelector("button")?.click();
+            }
+        };
+    }
 
-        const heading = document.createElement('h2');
-        heading.id = 'settings-dialog-title';
-        heading.textContent = title;
-        heading.setAttribute('aria-live', 'polite');
-        this.form.append(heading);
-        if (message) {
-            const body = document.createElement('p');
-            body.id = 'settings-dialog-message';
-            body.textContent = message;
-            this.form.append(body);
-            this.dialog.setAttribute('aria-describedby', body.id);
-        } else {
-            this.dialog.removeAttribute('aria-describedby');
-        }
-        if (field) this.form.append(field);
-        if (primary) {
-            const button = document.createElement('button');
-            button.type = 'submit';
-            button.className = 'primary';
-            button.textContent = primary.label;
-            this.form.append(button);
-        }
-        if (options.dismiss || !primary) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = options.dismiss ?? 'Done';
-            button.onclick = dismiss;
-            this.form.append(button);
-        }
-        if (!this.dialog.open) {
-            document.body.append(this.dialog);
-            this.dialog.showModal();
-        }
-        (field ?? this.form.querySelector('button'))?.focus();
+    isShowing(model: SettingsDialogModel): boolean {
+        return this.dialog.open && this.model === model;
     }
 
     close() {
         this.dialog.close();
-        this.dialog.remove();
+        this.input.value = "";
+    }
+
+    private dismiss() {
+        this.close();
+        this.model.onDismiss?.();
+    }
+
+    protected render(): void {
+        const { state, title, message, field, actions, dismissLabel } = this.model;
+        this.mark.hidden = !state;
+        this.mark.className = state ? "dialog-mark " + state : "";
+        if (state) {
+            this.icon.className = { busy: ICONS.Loading, error: ICONS.CloudError, success: ICONS.Success }[state];
+        }
+        this.title.textContent = title;
+        this.message.textContent = message;
+        this.message.hidden = !message;
+        this.input.hidden = !field;
+        this.input.type = field?.type ?? "text";
+        this.input.value = field?.value ?? "";
+        this.input.setAttribute("aria-label", title);
+        this.actions.update(actions);
+        this.dismissButton.update(new ActionButtonModel({
+            labelStr: dismissLabel,
+            iconClass: ICONS.None,
+            onClick: () => this.dismiss()
+        }));
+
+        if (!this.dialog.open) this.dialog.showModal();
+        const button = this.actions.root.querySelector("button") ?? this.dismissButton.root;
+        (field ? this.input : button).focus();
     }
 }

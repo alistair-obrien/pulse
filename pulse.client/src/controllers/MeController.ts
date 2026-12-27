@@ -1,229 +1,313 @@
-import type { PulseAppConfig } from '../PulseAppConfig';
-import type { UserSession } from '../UserSession';
-import type { AuthService } from '../services/AuthService';
-import { GooglePopupError } from '../services/AuthProviders/Google/GoogleWebAuthProvider';
-import type { CloudSyncService } from '../services/CloudSyncService';
-import type { DeviceMetricsSyncService } from '../services/DeviceMetricsSyncService';
-import type { ExternalAPIMetricsSyncService } from '../services/ExternalAPIMetricsSyncService';
-import type { ImageService } from '../services/ImageService';
-import { SettingsDialog } from '../ui/components/SettingsDialog';
-import { MeScreen, type Setting } from '../ui/screens/Me';
+import type { AuthService } from "../services/AuthService";
+import type { ExternalAPIMetricsSyncService } from "../services/ExternalAPIMetricsSyncService";
+import { ActionButtonModel } from "../ui/components/ActionButton";
+import { CardModel } from "../ui/components/Card";
+import { CardHeaderModel } from "../ui/components/CardHeader";
+import { ICONS } from "../ui/components/ICONS";
+import { DivModel } from "../ui/components/Div";
+import { SettingRowModel } from "../ui/components/SettingRow";
+import { SettingsDialogModel } from "../ui/components/SettingsDialog";
+import { MeScreen, MeScreenModel } from "../ui/screens/Me";
+import { ProfileThumbnailModel } from "../ui/components/ProfileThumbnail";
+import type { UserSession } from "../UserSession";
+import type { CloudSyncService } from "../services/CloudSyncService";
+import type { DeviceMetricsSyncService } from "../services/DeviceMetricsSyncService";
+import type { ImageService } from "../services/ImageService";
 
-interface Dependencies {
-    config: PulseAppConfig;
-    userSession: UserSession;
-    authService: AuthService;
-    externalAPIServices: ExternalAPIMetricsSyncService[];
-    cloudSyncService: CloudSyncService;
-    deviceMetricsSyncService?: DeviceMetricsSyncService;
-    imageService: ImageService;
-    setVersionVisibility: (show: boolean) => void;
-}
+const loginProviderNames: Record<string, string> = {
+    google: "Google",
+    facebook: "Facebook",
+    apple: "Apple",
+    twitter: "Twitter",
+};
+const loginProviderIcons: Record<string, string> = {
+    google: ICONS.GoogleLogin,
+    facebook: ICONS.FacebookLogin,
+    apple: ICONS.AppleLogin,
+    twitter: ICONS.TwitterLogin,
+};
 
 export class MeController {
-    readonly screen = new MeScreen();
-    private readonly dialog = new SettingsDialog();
-    private readonly services: Dependencies;
-    private readonly versionKey: string;
-    private showVersion: boolean;
-    private syncing = false;
+    model!:MeScreenModel;
+    screen:MeScreen;
 
-    constructor(services: Dependencies) {
-        this.services = services;
-        this.versionKey = `pulse_${services.config.environment}:show-version`;
-        const saved = localStorage.getItem(this.versionKey);
-        this.showVersion = saved === null ? services.config.showDebugVersionAnnotation : saved === 'true';
-        services.setVersionVisibility(this.showVersion);
+    private readonly userSession:UserSession;
+    private readonly authService:AuthService;
+    private readonly externalAPIServices:ExternalAPIMetricsSyncService[];
+    private readonly cloudSyncService: CloudSyncService;
+    private readonly deviceMetricsSyncService: DeviceMetricsSyncService | undefined;
+    private readonly imageService: ImageService;
+    private syncDialog?: SettingsDialogModel;
+
+    constructor(
+        args: {
+            userSession:UserSession,
+            authService:AuthService,
+            externalAPIServices: ExternalAPIMetricsSyncService[],
+            cloudSyncService: CloudSyncService,
+            deviceMetricsSyncService?: DeviceMetricsSyncService,
+            imageService: ImageService
+        }
+    ) {
+        this.screen = new MeScreen();
+        
+        this.userSession = args.userSession;
+        this.authService = args.authService;
+        this.externalAPIServices = args.externalAPIServices;
+        this.cloudSyncService = args.cloudSyncService;
+        this.deviceMetricsSyncService = args.deviceMetricsSyncService;
+        this.imageService = args.imageService;
+
         this.refresh();
+    }
+
+    private loginButtons(): ActionButtonModel[] {
+        return this.authService.availableProviders.map(provider => new ActionButtonModel({
+            labelStr: `Sign in with ${loginProviderNames[provider] ?? provider}`,
+            iconClass: loginProviderIcons[provider] ?? ICONS.None,
+            onClick: () => this.login(provider)
+        }));
+    }
+
+    private buildModel() {
+        const profile = this.userSession.userData.getUserData();
+        const signedIn = this.authService.isLoggedIn();
+        const editName = () => this.editField("Display name", profile.displayName ?? "",
+            value => this.userSession.userData.setDisplayName(value));
+
+        this.model = new MeScreenModel({
+            displayName: profile.displayName ?? "",
+            profileImage: profile.profileImage
+                ? new ProfileThumbnailModel({ imageUrl: profile.profileImage }) : undefined,
+            signedIn,
+            onEditName: editName
+        });
+
+        const account = new DivModel({ className: "me-account" });
+        account.content = signedIn ? [new ActionButtonModel({
+            labelStr: "Sign out",
+            iconClass: ICONS.LogOut,
+            onClick: () => this.logout()
+        })] : this.loginButtons();
+
+        const connections = new CardModel({ content: [
+            new SettingRowModel({
+                labelStr: "Cloud sync",
+                iconClass: ICONS.SettingsCloud,
+                value: this.syncDialog ? "Syncing…" : signedIn ? "On" : "Off",
+                onClick: () => this.openCloudSync()
+            }),
+            new SettingRowModel({
+                labelStr: "Device sync",
+                iconClass: ICONS.SettingsHealth,
+                value: "Configure",
+                onClick: () => this.configureDeviceSync()
+            })
+        ]});
+
+        this.externalAPIServices.forEach(service => {
+            const title = `${service.name} API key`;
+            connections.content.push(new SettingRowModel({
+                labelStr: title,
+                iconClass: ICONS.ExtAPISync,
+                onClick: () => this.editField(title, service.getAPIKey(), value => service.setAPIKey(value), "password")
+            }));
+        });
+
+        const preferences = new CardModel({ content: [
+            new SettingRowModel({
+                labelStr: "Display name",
+                iconClass: ICONS.SettingsName,
+                value: profile.displayName ?? "",
+                onClick: editName
+            }),
+            new SettingRowModel({
+                labelStr: "Profile photo",
+                iconClass: ICONS.SettingsPhoto,
+                value: profile.profileImage ? "Change" : "Add",
+                onClick: async () => {
+                    const image = await this.imageService.selectImage();
+                    if (!image) return;
+                    this.userSession.userData.setProfileImage(image);
+                    this.refresh();
+                }
+            })
+        ]});
+
+        this.model.menu.content.push(
+            account,
+            new CardHeaderModel({ title: "Connections", iconClass: ICONS.None }),
+            connections,
+            new CardHeaderModel({ title: "Preferences", iconClass: ICONS.None }),
+            preferences,
+            new CardModel({ content: [new SettingRowModel({
+                labelStr: "App updates",
+                iconClass: ICONS.GooglePlayStore,
+                value: "Google Play",
+                onClick: () => this.openPlaystorePage()
+            })] })
+        );
     }
 
     refresh() {
-        const { authService, userSession, config, externalAPIServices } = this.services;
-        const profile = userSession.userData.getUserData();
-        const signedIn = authService.isLoggedIn();
-        const connections: Setting[] = [
-            {
-                label: 'Cloud sync', icon: 'cloud-line', value: this.syncing ? 'Syncing…' : signedIn ? 'On' : 'Off',
-                select: () => this.dialog.show({
-                    title: 'Cloud sync',
-                    message: signedIn ? 'Sync your profile and today’s entries with Pulse.'
-                        : 'Sign in to save your profile and daily entries to the cloud.',
-                    primary: signedIn
-                        ? { label: 'Sync now', run: () => this.sync() }
-                        : { label: 'Sign in with Google', run: () => this.login() },
-                    dismiss: 'Cancel'
-                })
-            },
-            {
-                label: 'Health Connect', icon: 'heart-pulse-line',
-                value: config.platform === 'android' ? 'Manage' : 'Android',
-                select: () => this.configureDevice()
-            }
-        ];
-        for (const service of externalAPIServices) {
-            connections.push({
-                label: service.name, icon: 'link',
-                select: () => this.editField(`${service.name} API key`, service.getAPIKey(),
-                    value => service.setAPIKey(value), 'password')
-            });
-        }
+        this.buildModel();
+        this.screen.update(this.model);
+    }
 
-        this.screen.update({
-            signedIn,
-            displayName: profile.displayName ?? '',
-            photo: profile.profileImage,
-            editName: () => this.editField('Display name', profile.displayName ?? '',
-                value => userSession.userData.setDisplayName(value)),
-            accountAction: () => signedIn ? this.confirmLogout() : this.login(),
-            connections,
-            preferences: [
-                {
-                    label: 'Show version info', icon: 'code-s-slash-line', value: this.showVersion,
-                    select: () => {
-                        this.showVersion = !this.showVersion;
-                        localStorage.setItem(this.versionKey, String(this.showVersion));
-                        this.services.setVersionVisibility(this.showVersion);
-                        this.refresh();
-                    }
-                },
-                {
-                    label: 'Profile photo', icon: 'image-line', value: profile.profileImage ? 'Change' : 'Add',
-                    select: () => this.choosePhoto()
+    private editField(title: string, value: string, save: (value: string) => void, type: "text" | "password" = "text") {
+        const field = { value, type };
+        this.screen.dialog.update(new SettingsDialogModel({
+            title, field,
+            actions: [new ActionButtonModel({
+                labelStr: "Save",
+                iconClass: ICONS.None,
+                onClick: () => {
+                    save(field.value.trim());
+                    this.screen.dialog.close();
+                    this.refresh();
                 }
-            ],
-            about: { label: 'About Pulse', icon: 'information-line', select: () => this.about() }
-        });
+            })]
+        }));
     }
 
-    private editField(title: string, current: string, save: (value: string) => void, type = 'text') {
-        const field = document.createElement('input');
-        field.type = type;
-        field.value = current;
-        field.setAttribute('aria-label', title);
-        this.dialog.show({
-            title, field, dismiss: 'Cancel',
-            primary: { label: 'Save', run: () => {
-                save(field.value.trim());
-                this.dialog.close();
-                this.refresh();
-            }}
-        });
-    }
-
-    private async choosePhoto() {
-        const photo = await this.services.imageService.selectImage();
-        if (!photo) return;
-        try {
-            this.services.userSession.userData.setProfileImage(photo);
-            this.refresh();
-        } catch {
-            this.dialog.show({ state: 'error', title: 'Couldn’t save photo',
-                message: 'Check the available storage on this device and try a smaller photo.' });
+    private openCloudSync() {
+        if (this.syncDialog) {
+            this.screen.dialog.update(this.syncDialog);
+            return;
         }
+        const signedIn = this.authService.isLoggedIn();
+        this.screen.dialog.update(new SettingsDialogModel({
+            title: "Cloud sync",
+            message: signedIn ? "Sync your profile and today’s entries with Pulse."
+                : "Sign in to save your profile and daily entries to the cloud.",
+            actions: signedIn ? [new ActionButtonModel({
+                labelStr: "Sync now",
+                iconClass: ICONS.None,
+                onClick: () => this.sync()
+            })] : this.loginButtons()
+        }));
     }
 
-    private async login() {
-        const attempt = new AbortController();
-        this.dialog.show({
-            state: 'busy', title: 'Signing in…', message: 'Connecting your Google account to Pulse.',
-            dismiss: 'Cancel', onDismiss: () => attempt.abort()
-        });
+    async logout() {
+        await this.authService.logout();
+        this.refresh();
+    }
+
+    async login(provider: string) {
+        const name = loginProviderNames[provider] ?? provider;
+        let cancelled = false;
+        this.screen.dialog.update(new SettingsDialogModel({
+            state: "busy",
+            title: "Signing in…",
+            message: `Connecting your ${name} account to Pulse.`,
+            dismissLabel: "Cancel",
+            onDismiss: () => { cancelled = true; }
+        }));
 
         try {
-            await this.services.authService.login('google', attempt.signal);
+            await this.authService.login(provider, () => cancelled);
         } catch (error) {
-            if (attempt.signal.aborted) return;
-            this.dialog.show({
-                state: 'error', title: 'Couldn’t sign in',
-                message: error instanceof GooglePopupError ? error.message
-                    : 'Pulse couldn’t complete the connection. Your local data is still on this device.',
-                primary: { label: 'Try again', run: () => this.login() },
-                dismiss: 'Stay offline'
-            });
-            return;
-        }
-        this.refresh();
-        await this.sync(true);
-    }
-
-    private async sync(afterLogin = false) {
-        if (this.syncing) {
-            this.dialog.show({ title: 'Sync in progress', message: 'Pulse is already syncing your data.' });
-            return;
-        }
-        this.syncing = true;
-        let hidden = false;
-        this.dialog.show({
-            state: 'busy', title: 'Syncing…',
-            message: 'Saving your profile and today’s entries to the cloud.',
-            dismiss: 'Hide',
-            onDismiss: () => {
-                hidden = true;
-                this.refresh();
+            if (cancelled) return;
+            let message = "Pulse couldn’t complete the connection. Your local data is still on this device.";
+            if (error instanceof Error && error.message === "popup_failed_to_open") {
+                message = "Allow pop-ups for Pulse, then try again.";
+            } else if (error instanceof Error && error.message === "popup_closed") {
+                message = "The sign-in window closed before you finished.";
             }
+            this.screen.dialog.update(new SettingsDialogModel({
+                state: "error",
+                title: "Couldn’t sign in",
+                message,
+                actions: [new ActionButtonModel({
+                    labelStr: "Try again",
+                    iconClass: ICONS.None,
+                    onClick: () => this.login(provider)
+                })],
+                dismissLabel: "Stay offline"
+            }));
+            return;
+        }
+        if (cancelled) return;
+        await this.sync(name);
+    }
+
+    private async sync(providerName?: string) {
+        const progress = new SettingsDialogModel({
+            state: "busy",
+            title: "Syncing…",
+            message: "Saving your profile and today’s entries to the cloud.",
+            dismissLabel: "Hide"
         });
-        const synced = await this.services.cloudSyncService.sync(new Date());
-        this.syncing = false;
+        this.syncDialog = progress;
+        this.screen.dialog.update(progress);
         this.refresh();
-        if (hidden) return;
+
+        const synced = await this.cloudSyncService.sync(new Date());
+        if (this.syncDialog !== progress) return;
+        this.syncDialog = undefined;
+        this.refresh();
+        if (!this.screen.dialog.isShowing(progress)) return;
+
         if (!synced) {
-            this.dialog.show({
-                state: 'error', title: 'Couldn’t sync',
-                message: afterLogin ? 'You’re signed in, but Pulse couldn’t sync your data.'
-                    : 'Pulse couldn’t finish syncing your data. Please try again.',
-                primary: { label: 'Try again', run: () => this.sync() },
-                dismiss: 'Later'
-            });
+            this.screen.dialog.update(new SettingsDialogModel({
+                state: "error",
+                title: "Couldn’t sync",
+                message: providerName ? "You’re signed in, but Pulse couldn’t sync your data."
+                    : "Pulse couldn’t finish syncing your data. Please try again.",
+                actions: [new ActionButtonModel({
+                    labelStr: "Try again",
+                    iconClass: ICONS.None,
+                    onClick: () => this.sync()
+                })],
+                dismissLabel: "Later"
+            }));
             return;
         }
-        this.dialog.show({
-            state: 'success', title: afterLogin ? 'You’re signed in' : 'Sync complete',
-            message: afterLogin ? 'Your Google account is connected.' : 'Your profile and today’s entries are synced.',
-            primary: { label: 'Done', run: () => this.dialog.close() }
-        });
+
+        this.screen.dialog.update(new SettingsDialogModel({
+            state: "success",
+            title: providerName ? "You’re signed in" : "Sync complete",
+            message: providerName ? `Your ${providerName} account is connected.` : "Your profile and today’s entries are synced."
+        }));
     }
 
-    private confirmLogout() {
-        if (this.syncing) {
-            this.dialog.show({ title: 'Sync in progress', message: 'Wait for sync to finish before signing out.' });
-            return;
-        }
-        this.dialog.show({
-            title: 'Sign out?', message: 'Cloud sync will pause and Pulse will switch back to your local profile.',
-            primary: { label: 'Sign out', run: () => {
-                this.services.authService.logout();
-                this.services.userSession.clearUser();
-                this.dialog.close();
-                this.refresh();
-            }},
-            dismiss: 'Cancel'
-        });
-    }
-
-    private async configureDevice() {
-        const { config, deviceMetricsSyncService } = this.services;
-        if (config.platform !== 'android' || !deviceMetricsSyncService) {
-            this.dialog.show({ title: 'Health Connect', message: 'Open Pulse on Android to manage Health Connect permissions.' });
-            return;
-        }
+    async registerEmail(email:string, password:string) {
         try {
-            await deviceMetricsSyncService.configure();
-        } catch {
-            this.dialog.show({ state: 'error', title: 'Couldn’t open Health Connect',
-                message: 'Check that Health Connect is installed and available on this device.' });
+            await this.authService.registerEmail({
+                email: email,
+                password: password
+            });
+            this.refresh();
+        }
+        catch (e) {
+            console.error(e);
         }
     }
+    
+    async loginEmail(email:string, password:string) {
+        try {
+            await this.authService.loginEmail({ 
+                email: email, 
+                password: password });
+            this.refresh();
+        }
+        catch (e) {
+            console.error(e);
+        }
+    }
+    
+    async configureDeviceSync() {
+        if (!this.deviceMetricsSyncService || !await this.deviceMetricsSyncService.isAvailable()) {
+            this.screen.dialog.update(new SettingsDialogModel({
+                title: "Device sync",
+                message: "Health data isn’t available on this device."
+            }));
+            return;
+        }
+        await this.deviceMetricsSyncService.configure();
+    }
 
-    private about() {
-        const { platform, versionNumber, environment } = this.services.config;
-        this.dialog.show({
-            title: 'About Pulse',
-            message: platform === 'web' ? `Pulse for web · ${environment}` : `Pulse v${versionNumber} · ${environment}`,
-            primary: platform === 'android' ? {
-                label: 'Open Google Play',
-                run: () => { window.location.href = 'market://details?id=com.pixeldust.pulse'; }
-            } : undefined,
-            dismiss: 'Done'
-        });
+    async openPlaystorePage(): Promise<void> {
+        window.location.href = "market://details?id=com.pixeldust.pulse"; // TODO: Dont hardcode
     }
 }

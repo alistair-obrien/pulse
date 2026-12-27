@@ -4,7 +4,6 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test:settings": "playwright test tests/settings.spec.ts",
     ">>> VITE LIVE RELOAD <<<": "Starts Vite live reload server",
     "< Live Reload Local Server >": "",
     "live:localhost:web": "vite --host --mode localhost --open",
@@ -24,7 +23,6 @@
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
-    "@playwright/test": "^1.66.1",
     "@types/node": "^26.1.2",
     "concurrently": "^9.2.4",
     "cross-env": "^10.1.0",
