@@ -1,4 +1,6 @@
 import { Component, ComponentModel } from "../components/Component";
+import { ActionButton, ActionButtonModel } from "../components/ActionButton";
+import { ICONS } from "../components/ICONS";
 import { DateRow, type DateRowModel } from "../components/DateRow";
 import { Div } from "../components/Div";
 import { HeroArea, type HeroAreaModel } from "../components/HeroArea";
@@ -9,6 +11,9 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
     private readonly dateRow = new DateRow();
     private readonly group = new JourneyStepGroup();
     private readonly content = new Div();
+    private readonly everyone = new ActionButton();
+    private readonly onlyMe = new ActionButton();
+    private readonly count = document.createElement("span");
 
     constructor() {
         super();
@@ -21,14 +26,36 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
         header.append(this.dateRow);
         banner.append(this.hero, header);
 
+        const filter = new Div();
+        filter.className = "journey-filter";
+        filter.root.setAttribute("role", "group");
+        filter.root.setAttribute("aria-label", "Show entries by");
+        this.everyone.update(new ActionButtonModel({
+            labelStr: "Everyone", iconClass: ICONS.Everyone, onClick: () => this.selectFilter(false)
+        }));
+        this.onlyMe.update(new ActionButtonModel({
+            labelStr: "Only Me", iconClass: ICONS.SettingsName, onClick: () => this.selectFilter(true)
+        }));
+        this.count.setAttribute("aria-live", "polite");
+        filter.append(this.everyone, this.onlyMe, this.count);
+
         this.content.className = "content";
         this.content.append(this.group);
-        this.append(banner, this.content);
+        this.append(banner, filter, this.content);
+    }
+
+    private selectFilter(onlyMe: boolean) {
+        if (this.model.onlyMe === onlyMe) return;
+        this.content.root.scrollTop = 0;
+        this.model.onFilterChange(onlyMe);
     }
 
     protected render() {
         this.hero.update(this.model.heroAreaModel);
         this.dateRow.update(this.model.dateRowModel);
+        this.everyone.root.setAttribute("aria-pressed", String(!this.model.onlyMe));
+        this.onlyMe.root.setAttribute("aria-pressed", String(this.model.onlyMe));
+        this.count.textContent = this.model.group.label;
         this.group.update(this.model.group);
         if (!this.model.group.journeyStepCards.length)
             this.content.root.scrollTop = 0;
@@ -39,16 +66,22 @@ export class JourneyScreenModel extends ComponentModel<JourneyScreen> {
     readonly component = JourneyScreen;
     readonly heroAreaModel: HeroAreaModel;
     readonly dateRowModel: DateRowModel;
-    readonly group: JourneyStepGroupModel;
+    group: JourneyStepGroupModel;
+    onlyMe: boolean;
+    readonly onFilterChange: (onlyMe: boolean) => void;
 
     constructor(args: {
         heroAreaModel: HeroAreaModel;
         dateRowModel: DateRowModel;
         group: JourneyStepGroupModel;
+        onlyMe: boolean;
+        onFilterChange: (onlyMe: boolean) => void;
     }) {
         super();
         this.heroAreaModel = args.heroAreaModel;
         this.dateRowModel = args.dateRowModel;
         this.group = args.group;
+        this.onlyMe = args.onlyMe;
+        this.onFilterChange = args.onFilterChange;
     }
 }

@@ -12,6 +12,7 @@ import { MetricCardModel } from "../ui/components/MetricCard";
 import { JourneyStepCardModel } from "../ui/components/JourneyStepCard";
 import { ProfileThumbnailModel } from "../ui/components/ProfileThumbnail";
 import { CardIdHeaderModel } from "../ui/components/CardIdHeader";
+import { CardHeaderModel } from "../ui/components/CardHeader";
 import { ActionButtonModel } from "../ui/components/ActionButton";
 import { JourneyStepGroupModel } from "../ui/components/JourneyStepGroup";
 import type { PulseApp } from "../ui/PulseApp";
@@ -47,6 +48,7 @@ const stats = [
 export class JourneyController {
     model: JourneyScreenModel;
     readonly screen = new JourneyScreen();
+    private steps?: JourneyStep[];
 
     private readonly userSession: UserSession;
     private readonly authService: AuthService;
@@ -80,41 +82,75 @@ export class JourneyController {
                 date, minDate, maxDate: today,
                 onDateChangeRequest: next => this.refresh(next)
             }),
-            group: new JourneyStepGroupModel({ label: "Loading…" })
+            group: new JourneyStepGroupModel({ label: "Loading…" }),
+            onlyMe: this.model?.onlyMe ?? false,
+            onFilterChange: onlyMe => {
+                this.model.onlyMe = onlyMe;
+                if (this.steps) this.model.group = this.buildGroup(this.steps);
+                this.screen.update(this.model);
+            }
         });
     }
 
     async refresh(date = this.model.dateRowModel.date, showLoading = true) {
         const model = this.buildModel(date);
-        if (showLoading) this.screen.update(model);
+        if (showLoading) {
+            this.steps = undefined;
+            this.screen.update(model);
+        }
         this.model = model;
         try {
             const steps = await this.getAllJourneySteps(date);
             if (model !== this.model) return;
 
-            let reflections = 0;
-            for (const step of steps) {
-                const card = this.buildCard(step);
-                if (!card) continue;
-                if (step.getMetric(MetricTypeIds.Reflection).trim()) reflections++;
-                model.group.journeyStepCards.push(card);
-            }
-            const count = model.group.journeyStepCards.length;
-            if (!count) model.group.label = "No entries for this day";
-            else if (count === reflections) model.group.label = count === 1 ? "1 reflection" : count + " reflections";
-            else model.group.label = count === 1 ? "1 entry" : count + " entries";
+            this.steps = steps;
+            model.group = this.buildGroup(steps);
         } catch {
             if (model !== this.model) return;
+            this.steps = undefined;
             model.group.label = "Couldn’t load Journey";
         }
         this.screen.update(model);
     }
 
-    private buildCard(step: JourneyStep) {
+    private buildGroup(steps: JourneyStep[]) {
+        const group = new JourneyStepGroupModel({ label: "0 reflections" });
+        let reflections = 0;
+        for (const step of steps) {
+            const mine = step.userId === this.userSession.userId;
+            if (this.model.onlyMe && !mine) continue;
+            const card = this.buildCard(step, mine);
+            if (!card) continue;
+            if (step.getMetric(MetricTypeIds.Reflection).trim()) reflections++;
+            group.journeyStepCards.push(card);
+        }
+
+        const count = group.journeyStepCards.length;
+        if (count === 0) {
+            const dateKey = toDateKey(this.model.dateRowModel.date);
+            const empty = new JourneyStepCardModel();
+            const title = this.model.onlyMe && this.authService.isLoggedIn()
+                ? "You haven’t shared this day yet" : "No entries for this day";
+            empty.card.content.push(
+                new CardHeaderModel({ title, iconClass: ICONS.Reflection }),
+                new ActionButtonModel({
+                    labelStr: "Write a reflection in My Day", iconClass: ICONS.Edit,
+                    onClick: () => this.pulseApp.openMyDayAtDate(dateKey)
+                })
+            );
+            group.journeyStepCards.push(empty);
+        } else if (count === reflections) {
+            group.label = count === 1 ? "1 reflection" : count + " reflections";
+        } else {
+            group.label = count === 1 ? "1 entry" : count + " entries";
+        }
+        return group;
+    }
+
+    private buildCard(step: JourneyStep, mine: boolean) {
         const card = new JourneyStepCardModel();
         const content = card.card.content;
         const signedIn = this.authService.isLoggedIn();
-        const mine = !signedIn || step.userId === this.userSession.userId;
         const header = new DivModel({ className: "header-row" });
         const actions = new DivModel({ className: "row right-group" });
         header.content.push(new CardIdHeaderModel({
@@ -228,7 +264,8 @@ export class JourneyController {
             const metrics = this.userSession.metrics.resolveMetrics(dateKey,
                 MetricTypeIds.Reflection, MetricTypeIds.Snapshots, ...stats.map(stat => stat.id));
             return [JourneyStep.fromJson({
-                date: dateKey, userName: user.displayName, userProfilePicture: user.profileImage, metrics
+                date: dateKey, userId: this.userSession.userId, userName: user.displayName,
+                userProfilePicture: user.profileImage, metrics
             })];
         }
 

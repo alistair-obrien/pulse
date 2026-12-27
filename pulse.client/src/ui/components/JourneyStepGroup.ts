@@ -15,24 +15,17 @@ export class JourneyStepGroupModel extends ComponentModel<JourneyStepGroup> {
 }
 
 export class JourneyStepGroup extends Component<JourneyStepGroupModel> {
-    private readonly separator: HTMLDivElement;
     private readonly journeysContainer: Div;
     private journeyStepCards: JourneyStepCard[] = [];
 
     constructor() {
         super();
 
-        this.separator = document.createElement("div");
-        this.separator.className = "journey-date-separator";
-        this.root.append(this.separator);
-
         this.journeysContainer = new Div();
         this.root.append(this.journeysContainer.root);
     }
 
     protected render(): void {
-        this.separator.textContent = this.model.label;
-
         this.journeysContainer.root.replaceChildren(); // Clear
         this.journeyStepCards = [];
 

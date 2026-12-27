@@ -71,6 +71,7 @@ export const ICONS = {
 
     // Footer
     Journey: "ri-treasure-map-fill",
+    Everyone: "ri-group-line",
     MyDay: "ri-sun-foggy-fill",
     Me: "ri-seedling-fill",
 
