@@ -1,4 +1,4 @@
-import type { Moment } from "../../models/Month";
+import type { Moment } from "../../models/PeriodSummary";
 import { fromDateKey } from "../../utils/DateUtils";
 import { Component, ComponentModel } from "./Component";
 import { SnapshotImage, SnapshotImageModel } from "./SnapshotImage";

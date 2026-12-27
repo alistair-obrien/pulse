@@ -47,7 +47,7 @@ public class PulseDbContext : IdentityDbContext<ApplicationUser>
             {
                 x.UserId,
                 x.Date,
-                x.Monthly
+                x.Period
             })
             .IsUnique();
 

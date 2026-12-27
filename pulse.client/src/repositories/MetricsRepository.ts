@@ -31,6 +31,17 @@ export class MetricsRepository {
         this.cloudCacheStore.Preload(oneWeekAgo, today);
     }
 
+    getRecordedDates(): Set<DateKey> {
+        const dates = new Set<DateKey>();
+        const prefix = this.storagePrefix + ":";
+        for (const key of Object.keys(localStorage)) {
+            if (!key.startsWith(prefix)) continue;
+            const match = /^(?:user|device|cloud):(\d{4}-\d{2}-\d{2})$/.exec(key.slice(prefix.length));
+            if (match) dates.add(match[1]);
+        }
+        return dates;
+    }
+
     resolveMetric<K extends MetricTypeId>(
         date: DateKey,
         id: K
@@ -97,10 +108,11 @@ export class MetricsRepository {
         this.userEditsStore.Clear(date, ids);
     }
 
-    markMonthSaved(date: DateKey, value: MetricTypes["MonthlyReflection"]) {
-        this.setCloudMetric(date, "MonthlyReflection", value);
-        if (this.getMetricToUpload(date, "MonthlyReflection") === value)
-            this.userEditsStore.Remove(date, "MonthlyReflection");
+    markReportSaved(date: DateKey, id: "MonthlyReflection" | "QuarterlyReflection" | "YearlyReflection",
+        value: MetricTypes["MonthlyReflection"]) {
+        this.setCloudMetric(date, id, value);
+        if (this.getMetricToUpload(date, id) === value)
+            this.userEditsStore.Remove(date, id);
     }
 }
 

@@ -2,7 +2,7 @@ import { JourneyStep } from "../models/JourneyStep";
 import type { MetricTypeId, MetricTypes } from "../models/MetricRegistry";
 import type { UserData } from "../repositories/UserDataRepository/UserData";
 import type { GoogleCredential } from "../services/AuthProviders/Google/GoogleAuthCredential";
-import type { DateKey } from "../utils/DateUtils";
+import type { DateKey, Period, ReportPeriod } from "../utils/DateUtils";
 import type { APIClient } from "./APIClient";
 
 export class API {
@@ -29,8 +29,8 @@ export class API {
         return this.apiClient.get(`/api/metrics/${dateKey}`);
     }
 
-    async getMonth(dateKey: DateKey) {
-        return this.apiClient.get<Record<DateKey, Partial<MetricTypes>>>(`/api/metrics/month/${dateKey}`);
+    async getReport(dateKey: DateKey, period: ReportPeriod) {
+        return this.apiClient.get<Record<DateKey, Partial<MetricTypes>>>(`/api/metrics/${period}/${dateKey}`);
     }
 
     // Set single metric
@@ -71,10 +71,10 @@ export class API {
 
     // >>> JOURNEY <<<
     async getJourneySteps(
-        page: number, date: DateKey, monthly = false
+        page: number, date: DateKey, period: Period = "day"
     ): Promise<GetJourneyStepsResponse | null> {
         const result = await this.apiClient.get<GetJourneyStepsResponse>(
-            `/api/journeysteps/${page}?date=${date}&monthly=${monthly}`
+            `/api/journeysteps/${page}?date=${date}&period=${period}`
         );
 
         if (!result)
@@ -87,9 +87,9 @@ export class API {
         };
     }
 
-    async getJourneyStep(date: DateKey, monthly = false): Promise<GetJourneyStepResponse | null> {
+    async getJourneyStep(date: DateKey, period: Period = "day"): Promise<GetJourneyStepResponse | null> {
         const result = await this.apiClient.get<GetJourneyStepResponse>(
-            `/api/journeysteps/${date}?monthly=${monthly}`
+            `/api/journeysteps/${date}?period=${period}`
         );
 
         if (!result)
@@ -102,13 +102,13 @@ export class API {
         return this.apiClient.put(`/api/journeysteps/${journeyStepId}/like`); 
     }
 
-    async deleteJournalStep(dateKey: DateKey, monthly = false): Promise<boolean> {
-        return this.apiClient.del(`/api/journeysteps/${dateKey}?monthly=${monthly}`)
+    async deleteJournalStep(dateKey: DateKey, period: Period = "day"): Promise<boolean> {
+        return this.apiClient.del(`/api/journeysteps/${dateKey}?period=${period}`)
     }
 
-    async putMonthlyJourneyStep(dateKey: DateKey, entry: Pick<MetricTypes, "Reflection" | "Snapshots"> &
-        Partial<Pick<MetricTypes, "Steps" | "MonthlyReport">>) {
-        return this.apiClient.put(`/api/journeysteps/${dateKey}/monthly`, entry);
+    async putReportJourneyStep(dateKey: DateKey, period: ReportPeriod, entry: Pick<MetricTypes, "Reflection" | "Snapshots"> &
+        Partial<Pick<MetricTypes, "Steps" | "Report">>) {
+        return this.apiClient.put(`/api/journeysteps/${dateKey}/${period}ly`, entry);
     }
 
     async putJournalStep(dateKey: DateKey, metricTypeIds: MetricTypeId[], statsOnly: boolean): Promise<boolean> {

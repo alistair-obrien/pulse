@@ -1,33 +1,34 @@
 import "../styles/shared-journey-entry.css";
+import { periods, type Period } from "../../utils/DateUtils";
 import { Component } from "./Component";
 import { ActionButton, ActionButtonModel } from "./ActionButton";
-import type { DateRowModel } from "./DateRow";
 import { ICONS } from "./ICONS";
+import type { DateRowModel } from "./DateRow";
 
 export class PeriodSwitch extends Component<DateRowModel> {
-    private readonly daily = new ActionButton();
-    private readonly monthly = new ActionButton();
+    private readonly buttons = new Map<Period, ActionButton>();
 
     constructor() {
         super();
         this.root.className = "journey-filter period-switch";
         this.root.setAttribute("role", "group");
         this.root.setAttribute("aria-label", "Reflection period");
-        this.daily.update(new ActionButtonModel({
-            labelStr: "Daily", iconClass: ICONS.MyDay, onClick: () => this.select(false)
-        }));
-        this.monthly.update(new ActionButtonModel({
-            labelStr: "Monthly", iconClass: ICONS.Monthly, onClick: () => this.select(true)
-        }));
-        this.append(this.daily, this.monthly);
-    }
-
-    private select(monthly: boolean) {
-        if (monthly !== this.model.monthly) this.model.onPeriodChange?.(monthly);
+        for (const period of Object.keys(periods) as Period[]) {
+            const button = new ActionButton();
+            button.update(new ActionButtonModel({
+                labelStr: periods[period].label, iconClass: ICONS.None,
+                onClick: () => {
+                    if (period !== this.model.period) this.model.onPeriodChange?.(period);
+                }
+            }));
+            this.buttons.set(period, button);
+            this.append(button);
+        }
     }
 
     protected render() {
-        this.daily.root.setAttribute("aria-pressed", String(!this.model.monthly));
-        this.monthly.root.setAttribute("aria-pressed", String(this.model.monthly));
+        for (const [period, button] of this.buttons) {
+            button.root.setAttribute("aria-pressed", String(period === this.model.period));
+        }
     }
 }

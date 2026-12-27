@@ -3,9 +3,9 @@ import { MetricTypeIds, type MetricTypeId, type MetricTypes } from "../models/Me
 import { JourneyStep } from "../models/JourneyStep";
 import type { AuthService } from "../services/AuthService";
 import type { CloudSyncService } from "../services/CloudSyncService";
-import { fromDateKey, getHoursAndMinutesStrFromTime, periodKey, toDateKey, type DateKey } from "../utils/DateUtils";
-import { monthlyReport, monthlyText, type Month, type MonthlyReport } from "../models/Month";
-import { formatStat, MonthReportModel, reportSections } from "../ui/components/MonthReport";
+import { fromDateKey, getHoursAndMinutesStrFromTime, periodKey, periods, periodTitle, toDateKey, type DateKey, type Period } from "../utils/DateUtils";
+import { reportValues, reflectionText, type PeriodSummary, type ReportStats } from "../models/PeriodSummary";
+import { formatStat, PeriodReportModel, reportSections } from "../ui/components/PeriodReport";
 import { JourneyScreen, JourneyScreenModel } from "../ui/screens/Journey";
 import { DivModel } from "../ui/components/Div";
 import { ICONS } from "../ui/components/ICONS";
@@ -49,7 +49,7 @@ const stats = [
 
 interface PublishArgs {
     dateKey: DateKey;
-    month?: Month;
+    summary?: PeriodSummary;
     previous?: JourneyStep;
     dialog: SettingsDialog;
     statsOnly?: boolean;
@@ -83,16 +83,15 @@ export class JourneyController {
         this.model = this.buildModel(new Date());
     }
 
-    private buildModel(date: Date, monthly = false) {
+    private buildModel(date: Date, period: Period = "day") {
         const today = new Date();
-        const minDate = new Date(today);
-        minDate.setDate(today.getDate() - 300);
+        const minDate = new Date(1970, 0, 1);
 
         return new JourneyScreenModel({
             heroAreaModel: new HeroAreaModel({ imageUrl: landscape }),
             dateRowModel: new DateRowModel({
-                date, minDate, maxDate: today, monthly,
-                onDateChangeRequest: next => this.refresh(next, monthly),
+                date, minDate, maxDate: today, period,
+                onDateChangeRequest: next => this.refresh(next, period),
                 onPeriodChange: next => this.refresh(date, next)
             }),
             group: new JourneyStepGroupModel({ label: "Loading…" }),
@@ -105,13 +104,13 @@ export class JourneyController {
         });
     }
 
-    async refresh(date = this.model.dateRowModel.date, monthly = this.model.dateRowModel.monthly) {
-        const model = this.buildModel(date, monthly);
+    async refresh(date = this.model.dateRowModel.date, period = this.model.dateRowModel.period) {
+        const model = this.buildModel(date, period);
         this.steps = undefined;
         this.model = model;
         this.screen.update(model);
         try {
-            const steps = await this.getAllJourneySteps(date, monthly);
+            const steps = await this.getAllJourneySteps(date, period);
             if (model !== this.model) return;
 
             this.steps = steps;
@@ -138,8 +137,7 @@ export class JourneyController {
 
         const count = group.journeyStepCards.length;
         if (count === 0) {
-            const { date, monthly } = this.model.dateRowModel;
-            const period = monthly ? "month" : "day";
+            const { date, period } = this.model.dateRowModel;
             const empty = new JourneyStepCardModel();
             const title = this.model.onlyMe && this.authService.isLoggedIn()
                 ? "You haven’t shared this " + period + " yet" : "No entries for this " + period;
@@ -147,7 +145,7 @@ export class JourneyController {
                 new CardHeaderModel({ title, iconClass: ICONS.Reflection }),
                 new ActionButtonModel({
                     labelStr: "Write a reflection in My Day", iconClass: ICONS.Edit,
-                    onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), monthly)
+                    onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), period)
                 })
             );
             group.journeyStepCards.push(empty);
@@ -221,8 +219,9 @@ export class JourneyController {
         if (snapshotModels.length === 1) content.push(snapshotModels[0]);
         if (snapshotModels.length > 1) content.push(new ImageSlideGalleryModel({ snapshotModels }));
 
-        if (this.model.dateRowModel.monthly && step.metrics.MonthlyReport) {
-            content.push(new MonthReportModel({ report: step.metrics.MonthlyReport }));
+        const report = step.metrics.Report ?? step.metrics.MonthlyReport;
+        if (this.model.dateRowModel.period !== "day" && report) {
+            content.push(new PeriodReportModel({ report }));
         }
 
         const row = new DivModel({ className: "row shared-stats" });
@@ -236,7 +235,7 @@ export class JourneyController {
 
         const steps = step.getMetric(MetricTypeIds.Steps);
         if (steps) row.content.push(new InlineMetricModel({
-            name: this.model.dateRowModel.monthly ? "Total steps" : "Steps", iconClass: ICONS.Steps,
+            name: this.model.dateRowModel.period !== "day" ? "Total steps" : "Steps", iconClass: ICONS.Steps,
             metricValue: new MetricTextModel({ value: steps.toLocaleString() })
         }));
         const averageSleep = step.getMetric(MetricTypeIds.AverageSleep);
@@ -272,10 +271,10 @@ export class JourneyController {
     }
 
     private openOptions(step: JourneyStep) {
-        const { monthly, date } = this.model.dateRowModel;
+        const { period, date } = this.model.dateRowModel;
         const menu = new ContextMenuModel({ isOpen: true, items: [] });
         if (this.authService.isLoggedIn()) {
-            if (!monthly) menu.items.push({
+            if (period === "day") menu.items.push({
                 label: "Shared stats", iconClass: ICONS.SettingsHealth,
                 onClick: () => this.publish({
                     dateKey: step.date,
@@ -289,7 +288,7 @@ export class JourneyController {
                 label: "Unpublish Journey Step", iconClass: ICONS.Delete,
                 onClick: async () => {
                     try {
-                        await this.api.deleteJournalStep(step.date, monthly);
+                        await this.api.deleteJournalStep(step.date, period);
                         await this.refresh();
                     } catch {
                         if (this.steps?.includes(step)) this.screen.showError("Couldn’t unpublish entry");
@@ -299,22 +298,22 @@ export class JourneyController {
         }
         menu.items.push({
             label: "Edit in My Day", iconClass: ICONS.Edit,
-            onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), monthly)
+            onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), period)
         });
         this.pulseApp.openContextMenu(menu);
     }
 
-    async getJourneyStep(date: Date, monthly = false) {
+    async getJourneyStep(date: Date, period: Period = "day") {
         if (!this.authService.isLoggedIn()) return undefined;
-        return (await this.api.getJourneyStep(periodKey(date, monthly), monthly))?.journeyStep;
+        return (await this.api.getJourneyStep(periodKey(date, period), period))?.journeyStep;
     }
 
-    private async getAllJourneySteps(date: Date, monthly: boolean) {
-        const dateKey = periodKey(date, monthly);
+    private async getAllJourneySteps(date: Date, period: Period) {
+        const dateKey = periodKey(date, period);
         if (!this.authService.isLoggedIn()) {
             const user = this.userSession.userData.getUserData();
-            const metrics = monthly ? {
-                Reflection: monthlyText(this.userSession.metrics.resolveMetric(dateKey, MetricTypeIds.MonthlyReflection))
+            const metrics = period !== "day" ? {
+                Reflection: reflectionText(this.userSession.metrics.resolveMetric(dateKey, periods[period].reflection))
             } : this.localMetrics(dateKey);
             return [JourneyStep.fromJson({
                 date: dateKey, userId: this.userSession.userId, userName: user.displayName,
@@ -325,7 +324,7 @@ export class JourneyController {
         const steps: JourneyStep[] = [];
         let page = 0;
         while (true) {
-            const result = await this.api.getJourneySteps(page, dateKey, monthly);
+            const result = await this.api.getJourneySteps(page, dateKey, period);
             if (!result) break;
             steps.push(...result.journeySteps.filter(step => step.date === dateKey));
             if (++page >= result.pages) break;
@@ -347,7 +346,7 @@ export class JourneyController {
             return;
         }
 
-        if (args.month) return this.publishMonth(args, args.month);
+        if (args.summary) return this.publishReport(args, args.summary);
 
         let metrics: Partial<MetricTypes>;
         if (statsOnly) {
@@ -412,11 +411,12 @@ export class JourneyController {
         dialog.update(model);
     }
 
-    private publishMonth(args: PublishArgs, month: Month) {
+    private publishReport(args: PublishArgs, summary: PeriodSummary) {
+        const { period } = summary;
         const { dateKey, previous, dialog } = args;
-        const reflection = this.userSession.metrics.resolveMetric(dateKey, MetricTypeIds.MonthlyReflection);
+        const reflection = this.userSession.metrics.resolveMetric(dateKey, periods[period].reflection);
         if (!reflection.text.trim()) {
-            dialog.update(new SettingsDialogModel({ title: "Write a monthly reflection first" }));
+            dialog.update(new SettingsDialogModel({ title: "Write a " + period + "ly reflection first" }));
             return;
         }
 
@@ -435,8 +435,8 @@ export class JourneyController {
         if (reflection.intention.trim()) {
             choice("intention", "Next cycle changes", "", !!previous?.metrics.Reflection?.includes("\n\nNext cycle changes\n"));
         }
-        const report = monthlyReport(month, reflection);
-        const shared = previous?.metrics.MonthlyReport;
+        const report = reportValues(summary, reflection);
+        const shared = previous?.metrics.Report ?? previous?.metrics.MonthlyReport;
         for (const section of reportSections) {
             for (const stat of section.stats) {
                 const entry = report[stat.id];
@@ -446,16 +446,16 @@ export class JourneyController {
                 choice(stat.id, stat.label, formatStat(stat, entry.value), checked);
             }
         }
-        if (month.steps) choice("Steps", "Total steps", month.steps.toLocaleString(), !!previous?.metrics.Steps);
+        if (summary.steps) choice("Steps", "Total steps", summary.steps.toLocaleString(), !!previous?.metrics.Steps);
         if (Object.values(report).some(entry => entry.change != null)) {
-            choice("changes", "Include monthly changes", "", Object.values(shared ?? {}).some(entry => entry.change != null));
+            choice("changes", "Include " + period + "ly changes", "", Object.values(shared ?? {}).some(entry => entry.change != null));
         }
         if (Object.values(report).some(entry => entry.goal != null)) {
             choice("goals", "Include nutrition goals", "", Object.values(shared ?? {}).some(entry => entry.goal != null));
         }
         const photos = previous?.getMetric(MetricTypeIds.Snapshots) ?? [];
         const numbers = new Map<DateKey, number>();
-        month.moments.forEach((moment, index) => {
+        summary.moments.forEach((moment, index) => {
             const date = fromDateKey(moment.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
             const number = (numbers.get(moment.date) ?? 0) + 1;
             numbers.set(moment.date, number);
@@ -464,15 +464,15 @@ export class JourneyController {
         });
 
         dialog.update(new SettingsDialogModel({
-            title: "Share " + fromDateKey(dateKey).toLocaleDateString("en-GB", { month: "long" }) + "?",
+            title: "Share " + periodTitle(fromDateKey(dateKey), period) + "?",
             message: "Everyone in Journey will see your reflection and only the extras you select. Changes and goals apply to selected stats.",
             choices,
             actions: [new ActionButtonModel({
                 labelStr: previous ? "Update" : "Publish", iconClass: ICONS.PublishToServer,
                 onClick: () => this.saveEntry(args, async () => {
-                    await this.cloudSyncService.saveMonth(dateKey, reflection);
-                    const selectedReport: MonthlyReport = {};
-                    for (const id of Object.keys(report) as (keyof MonthlyReport)[]) {
+                    await this.cloudSyncService.saveReport(dateKey, period, reflection);
+                    const selectedReport: ReportStats = {};
+                    for (const id of Object.keys(report) as (keyof ReportStats)[]) {
                         const entry = report[id];
                         if (!entry || !selected.has(id)) continue;
                         selectedReport[id] = {
@@ -481,11 +481,11 @@ export class JourneyController {
                             goal: selected.has("goals") ? entry.goal : undefined
                         };
                     }
-                    return this.api.putMonthlyJourneyStep(dateKey, {
-                        Reflection: monthlyText(reflection, selected.has("intention")),
-                        Snapshots: month.moments.filter((_, i) => selected.has(String(i))).map(({ imageUrl }) => ({ imageUrl })),
-                        Steps: selected.has("Steps") ? month.steps : undefined,
-                        MonthlyReport: selectedReport
+                    return this.api.putReportJourneyStep(dateKey, period, {
+                        Reflection: reflectionText(reflection, selected.has("intention")),
+                        Snapshots: summary.moments.filter((_, i) => selected.has(String(i))).map(({ imageUrl }) => ({ imageUrl })),
+                        Steps: selected.has("Steps") ? summary.steps : undefined,
+                        Report: selectedReport
                     });
                 })
             })]

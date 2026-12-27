@@ -13,12 +13,12 @@
     .period-loading i { animation: settings-spin .8s linear infinite; }
 }
 
-.monthly .metric-cards-section .card {
+.report .metric-cards-section .card {
     padding: 12px 14px;
     gap: 10px;
 }
 
-.monthly .card h3 {
+.report .card h3 {
     color: var(--accent-secondary);
 }
 
@@ -28,13 +28,29 @@
     justify-content: space-between;
 }
 
+.reflection-review { text-align: left; }
+.reflection-review details + details { border-top: 1px solid var(--border); }
+.reflection-review summary {
+    cursor: pointer;
+    padding: 12px 0;
+    color: var(--settings-accent);
+    font: 700 14px Manrope, sans-serif;
+}
+.reflection-review p {
+    margin: 0 0 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 400 17px/1.35 "Josefin Sans", sans-serif;
+    color: var(--primary-text-muted);
+}
+
 .month-heading h3:last-child,
 .month-heading h3:last-child i {
     font-size: 12px;
     color: var(--settings-muted);
 }
 
-.monthly .text-area textarea {
+.report .text-area textarea {
     color: var(--primary-text-muted);
     font-size: 17px;
     line-height: 1.3;
@@ -44,17 +60,17 @@
     resize: none;
 }
 
-.monthly .text-area i {
+.report .text-area i {
     left: 28px;
 }
 
-.monthly .text-area + h3 {
+.report .text-area + h3 {
     border-top: 1px solid var(--border);
     padding-top: 10px;
     font-size: 13px;
 }
 
-.monthly .card > .action-button {
+.report .card > .action-button {
     flex-direction: row;
     justify-content: center;
     background: var(--accent-secondary);
@@ -64,12 +80,12 @@
     font: 700 15px Manrope;
 }
 
-.monthly .card > .action-button i {
+.report .card > .action-button i {
     color: inherit;
     font-size: 16px;
 }
 
-.monthly .metric-label-text {
+.report .metric-label-text {
     color: var(--secondary-text);
 }
 

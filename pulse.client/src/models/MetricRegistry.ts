@@ -1,7 +1,7 @@
 import type { SleepLogData } from "./SleepLogData";
 import type { ActivityLogData } from "./ActivityLogData";
 import type { SnapshotData } from "./SnapshotData";
-import type { MonthlyReflection, MonthlyReport } from "./Month";
+import type { ReportReflection, ReportStats, DayValues } from "./PeriodSummary";
 
 export const metricsRegistry = {
     // Recovery
@@ -37,10 +37,22 @@ export const metricsRegistry = {
         defaultValue: "" as string,
     },
     "MonthlyReflection": {
-        defaultValue: { text: "", intention: "" } as MonthlyReflection,
+        defaultValue: { text: "", intention: "" } as ReportReflection,
+    },
+    "QuarterlyReflection": {
+        defaultValue: { text: "", intention: "" } as ReportReflection,
+    },
+    "YearlyReflection": {
+        defaultValue: { text: "", intention: "" } as ReportReflection,
+    },
+    "DeviceHistory": {
+        defaultValue: {} as Record<string, DayValues>,
+    },
+    "Report": {
+        defaultValue: {} as ReportStats,
     },
     "MonthlyReport": {
-        defaultValue: {} as MonthlyReport,
+        defaultValue: {} as ReportStats,
     },
     "AverageSleep": {
         defaultValue: 0 as number,

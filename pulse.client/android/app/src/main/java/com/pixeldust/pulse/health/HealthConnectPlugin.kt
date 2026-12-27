@@ -7,6 +7,7 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -72,7 +73,8 @@ class HealthConnectPlugin : Plugin() {
                 val call = pendingPermissionCall ?: return@registerForActivityResult
 
                 val ret = JSObject()
-                ret.put("granted", granted.containsAll(PERMISSIONS))
+                ret.put("granted", if (call.getBoolean("history") == true)
+                    HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted else granted.containsAll(PERMISSIONS))
 
                 call.resolve(ret)
                 pendingPermissionCall = null
@@ -81,8 +83,22 @@ class HealthConnectPlugin : Plugin() {
 
     @PluginMethod
     fun requestHealthConnectPermissions(call: PluginCall) {
+        if (pendingPermissionCall != null) {
+            call.reject("Another permission request is open")
+            return
+        }
+        var requested = PERMISSIONS
+        if (call.getBoolean("history") == true) {
+            val features = HealthConnectClient.getOrCreate(context).features
+            if (features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)
+                != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE) {
+                call.resolve(JSObject().apply { put("granted", false) })
+                return
+            }
+            requested = setOf(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
+        }
         pendingPermissionCall = call
-        permissionLauncher.launch(PERMISSIONS)
+        activity.runOnUiThread { permissionLauncher.launch(requested) }
     }
 
     @PluginMethod
@@ -143,12 +159,16 @@ class HealthConnectPlugin : Plugin() {
     ): List<T> {
         val client = HealthConnectClient.getOrCreate(context)
 
-        return client.readRecords(
-            ReadRecordsRequest(
-                recordType,
-                TimeRangeFilter.between(start, end)
-            )
-        ).records
+        val records = mutableListOf<T>()
+        var token: String? = null
+        do {
+            val page = client.readRecords(ReadRecordsRequest(
+                recordType, TimeRangeFilter.between(start, end), pageToken = token
+            ))
+            records.addAll(page.records)
+            token = page.pageToken
+        } while (token != null)
+        return records
     }
 
 //    private suspend fun aggregate(
@@ -215,32 +235,37 @@ class HealthConnectPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun readMonth(call: PluginCall) = launchPluginCall(call) {
-        coroutineScope { loadMonth(LocalDate.parse(call.getString("date")!!)) }
+    fun readReport(call: PluginCall) = launchPluginCall(call) {
+        val months = call.getInt("months") ?: 1
+        require(months == 1 || months == 3 || months == 12)
+        coroutineScope {
+            loadReport(LocalDate.parse(call.getString("date")!!), months, call.getBoolean("backfill") == true)
+        }
     }
 
-    private suspend fun CoroutineScope.loadMonth(first: LocalDate): JSObject {
+    private suspend fun CoroutineScope.loadReport(first: LocalDate, months: Int, backfill: Boolean): JSObject {
         val client = HealthConnectClient.getOrCreate(context)
         val granted = client.permissionController.getGrantedPermissions()
         fun canRead(type: KClass<out Record>) = HealthPermission.getReadPermission(type) in granted
-        val until = first.plusMonths(1)
+        val until = minOf(first.plusMonths(months.toLong()), LocalDate.now().plusDays(1))
         val zone = ZoneId.systemDefault()
         val start = first.atStartOfDay(zone).toInstant()
         val end = until.atStartOfDay(zone).toInstant()
         val days = mutableMapOf<LocalDate, JSObject>()
         fun day(time: Instant) = days.getOrPut(time.atZone(zone).toLocalDate()) { JSObject() }
 
-        // Read only the latest available measurement as of this month, retaining its actual date.
-        suspend fun <T : Record> latest(type: KClass<T>): T? {
-            if (!canRead(type)) return null
+        // Reports need the latest reading. Backfill needs a reading for each recorded day.
+        suspend fun <T : Record> measurements(type: KClass<T>): List<T> {
+            if (!canRead(type)) return emptyList()
+            if (backfill) return readRecords(type, start, end)
             return client.readRecords(ReadRecordsRequest(
                 type, TimeRangeFilter.before(minOf(end, Instant.now())), ascendingOrder = false, pageSize = 1
-            )).records.firstOrNull()
+            )).records
         }
 
-        val height = async { latest(HeightRecord::class) }
-        val weight = async { latest(WeightRecord::class) }
-        val bodyFat = async { latest(BodyFatRecord::class) }
+        val height = async { measurements(HeightRecord::class) }
+        val weight = async { measurements(WeightRecord::class) }
+        val bodyFat = async { measurements(BodyFatRecord::class) }
         val workouts = async {
             if (canRead(ExerciseSessionRecord::class)) readRecords(ExerciseSessionRecord::class, start, end)
             else emptyList()
@@ -274,9 +299,9 @@ class HealthConnectPlugin : Plugin() {
             }
         }
 
-        height.await()?.let { day(it.time).put("height", it.height.inMeters * 100) }
-        weight.await()?.let { day(it.time).put("weight", it.weight.inKilograms) }
-        bodyFat.await()?.let { day(it.time).put("bodyFat", it.percentage.value) }
+        height.await().forEach { day(it.time).put("height", it.height.inMeters * 100) }
+        weight.await().forEach { day(it.time).put("weight", it.weight.inKilograms) }
+        bodyFat.await().forEach { day(it.time).put("bodyFat", it.percentage.value) }
         for (session in workouts.await()) {
             val row = day(session.startTime)
             row.put("workouts", row.optInt("workouts") + 1)

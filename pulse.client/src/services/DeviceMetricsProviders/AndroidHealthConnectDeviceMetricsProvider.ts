@@ -1,8 +1,8 @@
 import { registerPlugin } from "@capacitor/core";
-import type { MonthValues } from "../../models/Month";
+import type { DayValues } from "../../models/PeriodSummary";
 import { MetricTypeIds } from "../../models/MetricRegistry";
 import type { SleepLogData } from "../../models/SleepLogData";
-import { getLocalDayUtcRange, periodKey, toDateKey, type DateKey } from "../../utils/DateUtils";
+import { getLocalDayUtcRange, periodKey, periods, toDateKey, type DateKey, type ReportPeriod } from "../../utils/DateUtils";
 
 // Services
 import type { DeviceMetricsSyncService } from "../DeviceMetricsSyncService";
@@ -13,12 +13,12 @@ import type { ActivityLogData } from "../../models/ActivityLogData";
 import { transformHEVYActivity } from "./ActivityTransformers.ts/HEVYActivityTransformer";
 
 interface HealthConnectPlugin {
-    readMonth(options: { date: DateKey }): Promise<Record<DateKey, MonthValues>>;
+    readReport(options: { date: DateKey; months: number; backfill?: boolean }): Promise<Record<DateKey, DayValues>>;
     isAvailable(): Promise<AvailabilityResult>;
 
     hasHealthConnectPermissions(): Promise<HasHealthConnectPermissionsResult>;
 
-    requestHealthConnectPermissions(): Promise<{}>;
+    requestHealthConnectPermissions(options?: { history: boolean }): Promise<{ granted: boolean }>;
 
     openHealthConnectSettings(): Promise<void>;
 
@@ -178,10 +178,10 @@ export class HealthConnectSyncService
     private initialized: boolean = false;
     private _isAvailable: boolean = false;
     private syncing = false;
-    private monthOwner?: UserSession["metrics"];
-    private readonly months = new Map<DateKey, {
+    private reportOwner?: UserSession["metrics"];
+    private readonly reports = new Map<string, {
         loadedAt: number;
-        request: Promise<Record<DateKey, MonthValues>>;
+        request: Promise<Record<DateKey, DayValues>>;
     }>();
 
     private readonly userSession: UserSession;
@@ -232,7 +232,7 @@ export class HealthConnectSyncService
     }
 
     async configure(): Promise<void> {
-        this.months.clear();
+        this.reports.clear();
         await HealthConnect.openHealthConnectSettings();
     }
 
@@ -242,22 +242,47 @@ export class HealthConnectSyncService
         }
     }
 
-    async readMonth(date: DateKey) {
-        if (!this._isAvailable) return {};
-        if (this.monthOwner !== this.userSession.metrics) {
-            this.months.clear();
-            this.monthOwner = this.userSession.metrics;
+    async backfill(year: number) {
+        if (!await this.isAvailable()) throw new Error("Health Connect unavailable");
+        const metrics = this.userSession.metrics;
+        const date = year + "-01-01";
+        const { granted } = await HealthConnect.requestHealthConnectPermissions({ history: true });
+        if (!granted) return { days: 0, history: false };
+        const data = await HealthConnect.readReport({ date, months: 12, backfill: true });
+        if (metrics !== this.userSession.metrics) throw new Error("Account changed");
+
+        const history = { ...metrics.resolveMetric(date, "DeviceHistory") };
+        const today = toDateKey(new Date());
+        let days = 0;
+        for (const [key, values] of Object.entries(data)) {
+            if (!key.startsWith(year + "-") || key > today || !Object.keys(values).length) continue;
+            history[key] = { ...history[key], ...values };
+            days++;
         }
-        // Adjacent reports share a month. Reuse both in-flight and recent reads while browsing.
-        const cached = this.months.get(date);
+        if (days) {
+            metrics.setDeviceMetric(date, "DeviceHistory", history);
+            this.reports.clear();
+        }
+        return { days, history: granted };
+    }
+
+    async readReport(date: DateKey, period: ReportPeriod) {
+        if (!this._isAvailable) return {};
+        if (this.reportOwner !== this.userSession.metrics) {
+            this.reports.clear();
+            this.reportOwner = this.userSession.metrics;
+        }
+        // Adjacent reports share a comparison period. Reuse both in-flight and recent reads while browsing.
+        const key = period + date;
+        const cached = this.reports.get(key);
         if (cached && Date.now() - cached.loadedAt < 120_000) return cached.request;
 
-        const request = HealthConnect.readMonth({ date });
-        this.months.set(date, { loadedAt: Date.now(), request });
+        const request = HealthConnect.readReport({ date, months: periods[period].months });
+        this.reports.set(key, { loadedAt: Date.now(), request });
         try {
             return await request;
         } catch (error) {
-            if (this.months.get(date)?.request === request) this.months.delete(date);
+            if (this.reports.get(key)?.request === request) this.reports.delete(key);
             throw error;
         }
     }
@@ -279,7 +304,9 @@ export class HealthConnectSyncService
 
             const dateRange = getLocalDayUtcRange(date);
             const dateKey = toDateKey(date);
-            this.months.delete(periodKey(date, true));
+            for (const period of ["month", "quarter", "year"] as const) {
+                this.reports.delete(period + periodKey(date, period));
+            }
 
             console.log("SYNC DATE", date.toString());
             console.log(

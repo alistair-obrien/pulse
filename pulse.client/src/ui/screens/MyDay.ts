@@ -118,21 +118,23 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
     }
 
     protected render(): void {
-        const period = this.model.headerModel.dateRowModel;
+        const row = this.model.headerModel.dateRowModel;
+        const period = row.period;
         const editor = this.loadingModel === this.model && document.activeElement instanceof HTMLTextAreaElement
             ? document.activeElement : undefined;
         const editors = () => Array.from(this.metricSectionCardsContainer.root.querySelectorAll("textarea"));
         const focused = editor ? editors().indexOf(editor) : -1;
         this.loadingModel = this.model.loading ? this.model : undefined;
-        if (this.root.classList.contains("monthly") !== period.monthly)
+        if (this.root.dataset.period !== period)
             this.header.resetContentScroll();
-        this.root.classList.toggle("monthly", period.monthly);
-        this.period.update(period);
-        this.myDayActionsCard.root.hidden = period.monthly || this.model.loading;
+        this.root.dataset.period = period;
+        this.root.classList.toggle("report", period !== "day");
+        this.period.update(row);
+        this.myDayActionsCard.root.hidden = period !== "day" || this.model.loading;
         this.loading.root.hidden = !this.model.loading;
         if (this.model.loading) {
             this.loading.update(new CardModel({ content: [new CardHeaderModel({
-                title: period.monthly ? "Loading monthly report…" : "Loading day…",
+                title: period === "day" ? "Loading day…" : "Loading " + period + "ly report…",
                 iconClass: ICONS.Loading
             })] }));
         }

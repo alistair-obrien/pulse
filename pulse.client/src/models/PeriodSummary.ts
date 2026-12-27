@@ -1,5 +1,5 @@
 import type { MetricsRepository } from "../repositories/MetricsRepository";
-import { fromDateKey, toDateKey, type DateKey } from "../utils/DateUtils";
+import { fromDateKey, toDateKey, periods, previousPeriod, type ReportPeriod, type DateKey } from "../utils/DateUtils";
 import type { MetricTypes } from "./MetricRegistry";
 import type { SnapshotData } from "./SnapshotData";
 
@@ -8,76 +8,81 @@ export interface Moment extends SnapshotData {
     reflection: string;
 }
 
-const monthlyStats = ["height", "weight", "bodyFat", "visceralFat", "calories", "protein",
+const reportStats = ["height", "weight", "bodyFat", "visceralFat", "calories", "protein",
     "carbs", "fat", "sleep", "steps", "distance", "workouts"] as const;
-export type MonthlyStatId = typeof monthlyStats[number];
+export type StatId = typeof reportStats[number];
 
-export type MonthlyReport = Partial<Record<MonthlyStatId, {
+export type ReportStats = Partial<Record<StatId, {
     value: number;
     change?: number;
     goal?: number;
 }>>;
 
-export type MonthValues = Partial<Record<MonthlyStatId, number>>;
+export type DayValues = Partial<Record<StatId, number>>;
 export type BodyReadings = Partial<Record<"height" | "weight" | "bodyFat", { date: DateKey; value: number }>>;
-export type MonthInput = "height" | "weight" | "bodyFat" | "visceralFat" | "distance" | "calorieGoal" | "proteinGoal";
+export type ReportInput = "height" | "weight" | "bodyFat" | "visceralFat" | "distance" | "calorieGoal" | "proteinGoal";
 
-export interface MonthlyReflection {
+export interface ReportReflection {
     text: string;
     intention: string;
-    inputs?: Partial<Record<MonthInput, number>>;
+    inputs?: Partial<Record<ReportInput, number>>;
 }
 
-export interface Month {
+export interface PeriodSummary {
+    period: ReportPeriod;
+    reflections: { date: DateKey; text: string }[];
     date: DateKey;
     moments: Moment[];
     steps: number;
-    values: MonthValues;
-    previous: MonthValues;
-    previousInputs?: MonthlyReflection["inputs"];
+    values: DayValues;
+    previous: DayValues;
+    previousInputs?: ReportReflection["inputs"];
     offline: boolean;
     healthUnavailable?: boolean;
     readings: BodyReadings;
 }
 
-export function previousMonth(date: DateKey) {
-    const first = fromDateKey(date);
-    first.setMonth(first.getMonth() - 1);
-    return toDateKey(first);
-}
-
-export function buildMonth(date: DateKey, metrics: MetricsRepository,
+export function buildSummary(date: DateKey, period: ReportPeriod, metrics: MetricsRepository,
     cloud?: Record<DateKey, Partial<MetricTypes>>, offline = false,
-    device?: Record<DateKey, MonthValues>): Month {
+    device?: Record<DateKey, DayValues>): PeriodSummary {
+    const reflections: PeriodSummary["reflections"] = [];
+    const { months, reflection } = periods[period];
+    const end = fromDateKey(date);
+    end.setMonth(end.getMonth() + months);
+    const next = toDateKey(end);
     const moments: Moment[] = [];
     const today = toDateKey(new Date());
     const readings: BodyReadings = {};
     for (const [day, values] of Object.entries(device ?? {})) {
-        if (day > today || day.slice(0, 7) > date.slice(0, 7)) continue;
+        if (day > today || day >= next) continue;
         for (const id of ["height", "weight", "bodyFat"] as const) {
             const value = values[id];
             if (value && (!readings[id] || day > readings[id].date)) readings[id] = { date: day, value };
         }
     }
-    const previousDate = previousMonth(date);
-    const previousInputs = metrics.resolveMetric(previousDate, "MonthlyReflection").inputs;
+    const previousDate = previousPeriod(date, period);
+    const previousInputs = metrics.resolveMetric(previousDate, reflection).inputs;
+    // Avoid probing three local stores for every empty day across two years.
+    const recorded = metrics.getRecordedDates();
+    for (const key of Object.keys(cloud ?? {})) recorded.add(key);
+    for (const key of Object.keys(device ?? {})) recorded.add(key);
+    const dates = [...recorded].filter(key => key >= previousDate && key < next && key <= today).sort();
     let steps = 0;
 
     function summarize(first: DateKey) {
-        const day = fromDateKey(first);
-        const month = day.getMonth();
-        const values: MonthValues = {};
-        const counts: MonthValues = {};
+        const until = first === date ? next : date;
+        let photoMonth = -1;
+        const values: DayValues = {};
+        const counts: DayValues = {};
 
-        function add(id: MonthlyStatId, value?: number) {
+        function add(id: StatId, value?: number) {
             if (value == null || !Number.isFinite(value) || value < 0) return;
             values[id] = (values[id] ?? 0) + value;
             counts[id] = (counts[id] ?? 0) + 1;
         }
 
-        while (day.getMonth() === month) {
-            const key = toDateKey(day);
-            if (key > today) break;
+        for (const key of dates) {
+            if (key < first || key >= until) continue;
             function read<K extends keyof MetricTypes>(id: K): MetricTypes[K] {
                 return metrics.getMetricToUpload(key, id) ?? cloud?.[key]?.[id] ?? metrics.resolveMetric(key, id);
             }
@@ -102,17 +107,24 @@ export function buildMonth(date: DateKey, metrics: MetricsRepository,
             add("fat", health?.fat ?? (read("Nutrition_Fat") || undefined));
 
             if (first === date) {
-                for (const snapshot of read("Snapshots")) {
-                    if (snapshot.imageUrl) moments.push({
-                        date: key, imageUrl: snapshot.imageUrl, reflection: read("Reflection")
-                    });
+                const day = fromDateKey(key);
+                if (period !== "month" && day.getDate() === 1) {
+                    const text = reflectionText(read("MonthlyReflection"));
+                    if (text) reflections.push({ date: key, text });
+                }
+                if (period === "month" || day.getMonth() !== photoMonth) {
+                    for (const snapshot of read("Snapshots")) {
+                        if (!snapshot.imageUrl) continue;
+                        moments.push({ date: key, imageUrl: snapshot.imageUrl, reflection: read("Reflection") });
+                        photoMonth = day.getMonth();
+                        if (period !== "month") break;
+                    }
                 }
             }
-            day.setDate(day.getDate() + 1);
         }
 
         if (first === date) steps = values.steps ?? 0;
-        for (const id of Object.keys(counts) as MonthlyStatId[]) {
+        for (const id of Object.keys(counts) as StatId[]) {
             if (id !== "workouts") values[id] = values[id]! / counts[id]!;
         }
         return values;
@@ -120,16 +132,16 @@ export function buildMonth(date: DateKey, metrics: MetricsRepository,
 
     const previous = summarize(previousDate);
     const values = summarize(date);
-    return { date, moments, steps, values, previous, previousInputs, offline, readings };
+    return { date, period, reflections, moments, steps, values, previous, previousInputs, offline, readings };
 }
 
-export function monthlyReport(month: Month, reflection: MonthlyReflection): MonthlyReport {
-    const report: MonthlyReport = {};
+export function reportValues(summary: PeriodSummary, reflection: ReportReflection): ReportStats {
+    const report: ReportStats = {};
     const inputs = reflection.inputs;
-    const previous = { ...month.previous, ...month.previousInputs };
-    const values = { ...month.values, ...inputs };
-    values.height ??= month.readings.height?.value ?? previous.height;
-    for (const id of monthlyStats) {
+    const previous = { ...summary.previous, ...summary.previousInputs };
+    const values = { ...summary.values, ...inputs };
+    values.height ??= summary.readings.height?.value ?? previous.height;
+    for (const id of reportStats) {
         const value = values[id];
         if (value == null) continue;
         const prior = previous[id];
@@ -141,14 +153,14 @@ export function monthlyReport(month: Month, reflection: MonthlyReflection): Mont
         report[id] = {
             value: rounded / scale,
             goal: goal == null ? undefined : Math.round(goal),
-            change: prior == null || (id === "height" && !inputs?.height && !month.values.height)
+            change: prior == null || (id === "height" && !inputs?.height && !summary.values.height)
                 ? undefined : (rounded - Math.round(prior * scale)) / scale
         };
     }
     return report;
 }
 
-export function monthlyText(reflection: MonthlyReflection, includeIntention = true) {
+export function reflectionText(reflection: ReportReflection, includeIntention = true) {
     const intention = includeIntention && reflection.intention.trim();
     return [reflection.text.trim(), intention && `Next cycle changes\n${intention}`]
         .filter(Boolean).join("\n\n");

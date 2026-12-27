@@ -24,9 +24,11 @@ public class JourneyStepsController : PulseController
     }
 
     [HttpGet("{page:int}")]
-    public async Task<IActionResult> Get(int page, [FromQuery] DateOnly? date, [FromQuery] bool monthly = false)
+    public async Task<IActionResult> Get(int page, [FromQuery] DateOnly? date, [FromQuery] bool monthly = false,
+        [FromQuery] JourneyPeriod period = JourneyPeriod.Day)
     {
-        var query = _db.JourneySteps.Where(x => x.Monthly == monthly);
+        if (monthly) period = JourneyPeriod.Month;
+        var query = _db.JourneySteps.Where(x => x.Period == period);
         if (date.HasValue)
             query = query.Where(x => x.Date == date.Value);
 
@@ -60,7 +62,7 @@ public class JourneyStepsController : PulseController
 
             var metricData = journeyStep.Metrics
                 .Where(x => x.MetricTypeId is "Reflection" or "Snapshots" || SharedStats.Contains(x.MetricTypeId)
-                    || journeyStep.Monthly && x.MetricTypeId is "AverageSleep" or "WorkoutCount" or "MonthlyReport")
+                    || journeyStep.Period != JourneyPeriod.Day && x.MetricTypeId is "AverageSleep" or "WorkoutCount" or "MonthlyReport" or "Report")
                 .Select(ToSharedMetric)
                 .ToArray();
 
@@ -102,13 +104,15 @@ public class JourneyStepsController : PulseController
 
     // Returns the journey step for the user from date
     [HttpGet("{date}")]
-    public async Task<IActionResult> Get(DateOnly date, [FromQuery] bool monthly = false)
+    public async Task<IActionResult> Get(DateOnly date, [FromQuery] bool monthly = false,
+        [FromQuery] JourneyPeriod period = JourneyPeriod.Day)
     {
+        if (monthly) period = JourneyPeriod.Month;
         var journeyStep = await _db.JourneySteps
             .Include(x => x.Metrics)
             .SingleOrDefaultAsync(x =>
                 x.UserId == UserId &&
-                x.Monthly == monthly &&
+                x.Period == period &&
                 x.Date == date);
 
         if (journeyStep == null)
@@ -137,24 +141,37 @@ public class JourneyStepsController : PulseController
     }
 
     [HttpPut("{date}/monthly")]
-    public async Task<IActionResult> PutMonthly(DateOnly date, PutMonthlyJourneyStepRequest request)
-    {
-        if (date.Day != 1 || string.IsNullOrWhiteSpace(request.Reflection))
-            return BadRequest("A monthly reflection and the first date of the month are required.");
+    public Task<IActionResult> PutMonthly(DateOnly date, PutReportJourneyStepRequest request) =>
+        PublishReport(date, JourneyPeriod.Month, request);
 
-        if (request.MonthlyReport != null && request.MonthlyReport.Any(pair =>
+    [HttpPut("{date}/quarterly")]
+    public Task<IActionResult> PutQuarterly(DateOnly date, PutReportJourneyStepRequest request) =>
+        PublishReport(date, JourneyPeriod.Quarter, request);
+
+    [HttpPut("{date}/yearly")]
+    public Task<IActionResult> PutYearly(DateOnly date, PutReportJourneyStepRequest request) =>
+        PublishReport(date, JourneyPeriod.Year, request);
+
+    private async Task<IActionResult> PublishReport(DateOnly date, JourneyPeriod period, PutReportJourneyStepRequest request)
+    {
+        if (date.Day != 1 || (period == JourneyPeriod.Quarter && (date.Month - 1) % 3 != 0) ||
+            (period == JourneyPeriod.Year && date.Month != 1) || string.IsNullOrWhiteSpace(request.Reflection))
+            return BadRequest("A reflection and the first date of the period are required.");
+
+        var report = request.Report ?? request.MonthlyReport;
+        if (report != null && report.Any(pair =>
             pair.Value == null || pair.Value.value < 0 ||
             pair.Key is not ("height" or "weight" or "bodyFat" or "visceralFat" or
                 "calories" or "protein" or "carbs" or "fat" or "sleep" or
                 "steps" or "distance" or "workouts")))
-            return BadRequest("Invalid monthly stat.");
+            return BadRequest("Invalid report stat.");
 
         var step = await _db.JourneySteps
             .Include(x => x.Metrics)
-            .SingleOrDefaultAsync(x => x.UserId == UserId && x.Monthly && x.Date == date);
+            .SingleOrDefaultAsync(x => x.UserId == UserId && x.Period == period && x.Date == date);
         if (step == null)
         {
-            step = new JourneyStep { UserId = UserId, Date = date, Monthly = true };
+            step = new JourneyStep { UserId = UserId, Date = date, Period = period };
             _db.JourneySteps.Add(step);
         }
         else
@@ -163,7 +180,7 @@ public class JourneyStepsController : PulseController
             step.Metrics.Clear();
         }
 
-        // The private month's source entries are never copied into the feed.
+        // The private source entries are never copied into the feed.
         void AddMetric(string id, object? value)
         {
             if (value == null) return;
@@ -181,8 +198,8 @@ public class JourneyStepsController : PulseController
         AddMetric("Steps", request.Steps);
         AddMetric("AverageSleep", request.AverageSleep);
         AddMetric("WorkoutCount", request.WorkoutCount);
-        if (request.MonthlyReport?.Count > 0)
-            AddMetric("MonthlyReport", request.MonthlyReport);
+        if (report?.Count > 0)
+            AddMetric(period == JourneyPeriod.Month ? "MonthlyReport" : "Report", report);
         await _db.SaveChangesAsync();
         return Ok(new PutJourneyStepResponse());
     }
@@ -199,14 +216,15 @@ public class JourneyStepsController : PulseController
             .Include(x => x.Metrics)
             .SingleOrDefaultAsync(x =>
                 x.UserId == UserId &&
-                !x.Monthly &&
+                x.Period == JourneyPeriod.Day &&
                 x.Date == date);
 
         var statsOnly = request?.StatsOnly == true;
         if (statsOnly && journeyStep == null)
             return NotFound();
 
-        var query = _db.Metrics.Where(x => x.UserId == UserId && x.Date == date && x.MetricTypeId != "MonthlyReflection");
+        var query = _db.Metrics.Where(x => x.UserId == UserId && x.Date == date &&
+            x.MetricTypeId != "MonthlyReflection" && x.MetricTypeId != "QuarterlyReflection" && x.MetricTypeId != "YearlyReflection");
         if (request != null)
         {
             var ids = request.MetricTypeIds.Intersect(SharedStats).ToHashSet();
@@ -288,12 +306,14 @@ public class JourneyStepsController : PulseController
     }
 
     [HttpDelete("{date}")]
-    public async Task<IActionResult> Delete(DateOnly date, [FromQuery] bool monthly = false)
+    public async Task<IActionResult> Delete(DateOnly date, [FromQuery] bool monthly = false,
+        [FromQuery] JourneyPeriod period = JourneyPeriod.Day)
     {
+        if (monthly) period = JourneyPeriod.Month;
         var journeyStep = await _db.JourneySteps
             .SingleOrDefaultAsync(x =>
                 x.UserId == UserId &&
-                x.Monthly == monthly &&
+                x.Period == period &&
                 x.Date == date);
 
         if (journeyStep == null)

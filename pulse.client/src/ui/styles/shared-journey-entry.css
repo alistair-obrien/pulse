@@ -63,7 +63,12 @@
 
 .period-switch .action-button {
     flex: 1;
+    min-width: 0;
+    padding: 0 2px;
+    font-size: clamp(12px, 3.5vw, 14px);
 }
+
+.period-switch .action-button i { display: none; }
 
 .journey-filter button i,
 .journey-filter button:hover i {

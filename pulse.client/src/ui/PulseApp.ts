@@ -35,7 +35,7 @@ import { AuthService } from '../services/AuthService';
 import { GoogleAuthProvider } from '../services/AuthProviders/GoogleAuthProvider';
 import { API } from '../api/API';
 import { APIClient } from '../api/APIClient';
-import { fromDateKey } from '../utils/DateUtils';
+import { fromDateKey, type Period } from '../utils/DateUtils';
 import { ContextMenu, ContextMenuModel } from './components/ContextMenu';
 
 export class PulseApp {
@@ -148,8 +148,8 @@ export class PulseApp {
                 onClick: () => {
                     const myDay = this.myDayController;
                     if (myDay.screen.root.classList.contains("active")) {
-                        const { date, monthly } = myDay.model.headerModel.dateRowModel;
-                        void this.journeyController.refresh(date, monthly);
+                        const { date, period } = myDay.model.headerModel.dateRowModel;
+                        void this.journeyController.refresh(date, period);
                     } else {
                         void this.journeyController.refresh();
                     }
@@ -166,8 +166,8 @@ export class PulseApp {
                 onClick: () => {
                     const journey = this.journeyController;
                     if (journey.screen.root.classList.contains("active")) {
-                        const { date, monthly } = journey.model.dateRowModel;
-                        void this.myDayController.loadDate(date, monthly);
+                        const { date, period } = journey.model.dateRowModel;
+                        void this.myDayController.loadDate(date, period);
                     } else {
                         void this.myDayController.refresh();
                     }
@@ -235,8 +235,8 @@ export class PulseApp {
     }
     
     // Probabky want screen controller
-    openMyDayAtDate(date: string, monthly = false) {
-        this.myDayController.transitionToDate(fromDateKey(date), "left", monthly);
+    openMyDayAtDate(date: string, period: Period = "day") {
+        this.myDayController.transitionToDate(fromDateKey(date), "left", period);
         this.changeScreen(this.myDayController.screen)
     }
 

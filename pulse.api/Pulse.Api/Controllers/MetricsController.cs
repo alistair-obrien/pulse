@@ -16,19 +16,39 @@ namespace Pulse.Api.Controllers
         public MetricsController(PulseDbContext db) : base(db) { }
 
         [HttpGet("month/{date}")]
-        public async Task<IActionResult> GetMonth(DateOnly date)
+        public Task<IActionResult> GetMonth(DateOnly date) => GetReport(date, 1, "MonthlyReflection");
+
+        [HttpGet("quarter/{date}")]
+        public Task<IActionResult> GetQuarter(DateOnly date) => GetReport(date, 3, "QuarterlyReflection");
+
+        [HttpGet("year/{date}")]
+        public Task<IActionResult> GetYear(DateOnly date) => GetReport(date, 12, "YearlyReflection");
+
+        private async Task<IActionResult> GetReport(DateOnly date, int months, string reflection)
         {
-            var first = new DateOnly(date.Year, date.Month, 1);
-            var last = first.AddDays(DateTime.DaysInMonth(date.Year, date.Month) - 1);
-            var previous = first.AddMonths(-1);
-            string[] ids = ["MonthlyReflection", "Steps", "Sleep", "Activities", "Weight",
+            if (date.Year is < 2 or > 9998) return BadRequest();
+            var first = new DateOnly(date.Year, (date.Month - 1) / months * months + 1, 1);
+            var end = first.AddMonths(months);
+            var previous = first.AddMonths(-months);
+            string[] ids = [reflection, "Steps", "Sleep", "Activities", "Weight",
                 "Nutrition_Calories", "Nutrition_Protein", "Nutrition_Carbs", "Nutrition_Fat"];
-            var metrics = await _db.Metrics
-                .Where(x => x.UserId == UserId && x.Date >= previous && x.Date <= last &&
-                    (ids.Contains(x.MetricTypeId) || (x.Date >= first &&
-                        (x.MetricTypeId == "Reflection" || x.MetricTypeId == "Snapshots"))))
+            var range = _db.Metrics.Where(x => x.UserId == UserId && x.Date >= previous && x.Date < end);
+            var metrics = await range
+                .Where(x => ids.Contains(x.MetricTypeId) || (x.Date >= first &&
+                    (months == 1 ? x.MetricTypeId == "Reflection" || x.MetricTypeId == "Snapshots"
+                                 : x.MetricTypeId == "MonthlyReflection")))
                 .Select(x => new { x.Date, x.MetricTypeId, x.JsonValue })
                 .ToListAsync();
+
+            // Keep longer reports bounded to one day of photos per month.
+            if (months > 1)
+            {
+                var photos = range.Where(x => x.Date >= first && x.MetricTypeId == "Snapshots");
+                var dates = (await photos.Select(x => x.Date).ToListAsync())
+                    .GroupBy(date => date.Month).Select(group => group.Min()).ToArray();
+                metrics.AddRange(await photos.Where(x => dates.Contains(x.Date))
+                    .Select(x => new { x.Date, x.MetricTypeId, x.JsonValue }).ToListAsync());
+            }
 
             return Ok(metrics.GroupBy(x => x.Date).ToDictionary(
                 day => day.Key,

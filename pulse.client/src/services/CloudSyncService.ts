@@ -1,5 +1,5 @@
-import { MetricTypeIdsArray, type MetricTypeId, type MetricTypes } from "../models/MetricRegistry";
-import { previousMonth } from "../models/Month";
+import { MetricTypeIdsArray, type MetricTypeId } from "../models/MetricRegistry";
+import type { ReportReflection } from "../models/PeriodSummary";
 
 import * as DateUtils from "../utils/DateUtils";
 
@@ -9,7 +9,8 @@ import type { API } from "../api/API";
 import type { UserSession } from "../UserSession";
 
 const dailyMetrics = MetricTypeIdsArray.filter(id =>
-    id !== "MonthlyReflection" && id !== "MonthlyReport" && id !== "AverageSleep" && id !== "WorkoutCount");
+    !["MonthlyReflection", "QuarterlyReflection", "YearlyReflection", "MonthlyReport", "Report",
+        "DeviceHistory", "AverageSleep", "WorkoutCount"].includes(id));
 
 export class CloudSyncService {
 
@@ -27,24 +28,26 @@ export class CloudSyncService {
         return this.authService.isLoggedIn();
     }
 
-    async loadMonth(date: DateUtils.DateKey) {
+    async loadReport(date: DateUtils.DateKey, period: DateUtils.ReportPeriod) {
         const metrics = this.userSession.metrics;
         if (!this.isAvailable()) return undefined;
-        const cloud = await this.api.getMonth(date);
-        if (!cloud) throw new Error("Month not available");
-        for (const key of [previousMonth(date), date]) {
-            const reflection = cloud[key]?.MonthlyReflection;
-            if (reflection) metrics.setCloudMetric(key, "MonthlyReflection", reflection);
+        const cloud = await this.api.getReport(date, period);
+        if (!cloud) throw new Error("Report not available");
+        const id = DateUtils.periods[period].reflection;
+        for (const key of [DateUtils.previousPeriod(date, period), date]) {
+            const reflection = cloud[key]?.[id];
+            if (reflection) metrics.setCloudMetric(key, id, reflection);
         }
         return cloud;
     }
 
-    async saveMonth(date: DateUtils.DateKey, reflection: MetricTypes["MonthlyReflection"]) {
+    async saveReport(date: DateUtils.DateKey, period: DateUtils.ReportPeriod, reflection: ReportReflection) {
         if (!this.isAvailable()) return;
         const metrics = this.userSession.metrics;
-        const saved = await this.api.setMetric(date, "MonthlyReflection", reflection);
-        if (!saved) throw new Error("Monthly reflection was not saved");
-        metrics.markMonthSaved(date, reflection);
+        const id = DateUtils.periods[period].reflection;
+        const saved = await this.api.setMetric(date, id, reflection);
+        if (!saved) throw new Error("Reflection was not saved");
+        metrics.markReportSaved(date, id, reflection);
     }
 
     async sync(date: Date): Promise<boolean> {

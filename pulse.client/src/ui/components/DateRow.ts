@@ -1,4 +1,4 @@
-import { periodKey } from "../../utils/DateUtils";
+import { periodKey, periods, periodTitle, type Period } from "../../utils/DateUtils";
 import { Component, ComponentModel } from "./Component";
 
 export class DateRowModel extends ComponentModel<DateRow> {
@@ -7,23 +7,23 @@ export class DateRowModel extends ComponentModel<DateRow> {
     readonly date: Date;
     readonly minDate:Date;
     readonly maxDate:Date;
-    readonly monthly: boolean;
-    readonly onPeriodChange?: (monthly: boolean) => void;
+    readonly period: Period;
+    readonly onPeriodChange?: (period: Period) => void;
     onDateChangeRequest?: (date: Date) => void;
 
     constructor(args: { 
         date: Date;
         minDate:Date;
         maxDate:Date; 
-        monthly?: boolean;
-        onPeriodChange?: (monthly: boolean) => void;
+        period?: Period;
+        onPeriodChange?: (period: Period) => void;
         onDateChangeRequest?: (date: Date) => void
     }) {
         super();
         this.date = args.date;
         this.minDate = args.minDate;
         this.maxDate = args.maxDate;
-        this.monthly = args.monthly ?? false;
+        this.period = args.period ?? "day";
         this.onPeriodChange = args.onPeriodChange;
         this.onDateChangeRequest = args.onDateChangeRequest;    
     }
@@ -90,22 +90,27 @@ export class DateRow extends Component<DateRowModel> {
     }
 
     protected render(): void {
-        const { date, monthly, minDate, maxDate } = this.model;
-        this.weekday.textContent = date.toLocaleDateString("en-GB", monthly ? { month: "long" } : { weekday: "long" });
-        this.dateText.textContent = monthly ? String(date.getFullYear()) :
-            date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-        const key = periodKey(date, monthly);
-        this.prevButton.disabled = key <= periodKey(minDate, monthly);
-        this.nextButton.disabled = key >= periodKey(maxDate, monthly);
-        this.prevButton.setAttribute("aria-label", monthly ? "Previous month" : "Previous day");
-        this.nextButton.setAttribute("aria-label", monthly ? "Next month" : "Next day");
+        const { date, period, minDate, maxDate } = this.model;
+        const start = new Date(date.getFullYear(), date.getMonth() - date.getMonth() % 3, 1);
+        const end = new Date(start.getFullYear(), start.getMonth() + 2, 1);
+        const short = (d: Date) => d.toLocaleDateString("en-GB", { month: "short" });
+        this.weekday.textContent = period === "day" ? date.toLocaleDateString("en-GB", { weekday: "long" }) :
+            periodTitle(date, period);
+        this.dateText.textContent = period === "day" ? date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) :
+            period === "month" ? String(date.getFullYear()) :
+            period === "quarter" ? short(start) + " – " + short(end) : "January – December";
+        const key = periodKey(date, period);
+        this.prevButton.disabled = key <= periodKey(minDate, period);
+        this.nextButton.disabled = key >= periodKey(maxDate, period);
+        this.prevButton.setAttribute("aria-label", "Previous " + period);
+        this.nextButton.setAttribute("aria-label", "Next " + period);
     }
 
     private move(offset: number) {
-        const { date, minDate, maxDate, monthly } = this.model;
+        const { date, minDate, maxDate, period } = this.model;
         const next = new Date(date);
-        if (monthly) {
-            next.setMonth(date.getMonth() + offset + 1, 0);
+        if (period !== "day") {
+            next.setMonth(date.getMonth() + offset * periods[period].months + 1, 0);
             next.setDate(Math.min(date.getDate(), next.getDate()));
         } else {
             next.setDate(date.getDate() + offset);
@@ -113,35 +118,3 @@ export class DateRow extends Component<DateRowModel> {
         this.model.onDateChangeRequest?.(next < minDate ? minDate : next > maxDate ? maxDate : next);
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// SPOOOOOPY
-        // this.prevButton.onclick = async () => {
-        //     const date = new Date(this.model.date);
-        //     date.setDate(date.getDate() - 1);
-        //     await this.transitionToDate(date, "right");
-        // };
-
-                // this.nextButton.onclick = async () => {
-        //     const next = new Date(this.model.date);
-        //     next.setDate(next.getDate() + 1);
-
-        //     if (!isFuture(next)) {
-        //         await this.transitionToDate(next, "left");
-
-        //     }
-        // };

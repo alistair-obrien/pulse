@@ -38,6 +38,7 @@ export class MeController {
     private readonly deviceMetricsSyncService: DeviceMetricsSyncService | undefined;
     private readonly imageService: ImageService;
     private syncDialog?: SettingsDialogModel;
+    private backfillDialog?: SettingsDialogModel;
 
     constructor(
         args: {
@@ -105,6 +106,14 @@ export class MeController {
             })
         ]});
 
+        if (this.deviceMetricsSyncService?.backfill) {
+            connections.content.push(new SettingRowModel({
+                labelStr: "Backfill history", iconClass: ICONS.Monthly,
+                value: this.backfillDialog ? "Importing…" : "Health Connect",
+                onClick: () => this.openBackfill()
+            }));
+        }
+
         this.externalAPIServices.forEach(service => {
             const title = `${service.name} API key`;
             connections.content.push(new SettingRowModel({
@@ -152,6 +161,67 @@ export class MeController {
     refresh() {
         this.buildModel();
         this.screen.update(this.model);
+    }
+
+    private openBackfill() {
+        const dialog = this.screen.dialog;
+        if (this.backfillDialog) {
+            dialog.update(this.backfillDialog);
+            return;
+        }
+        const current = new Date().getFullYear();
+        const field = { value: String(current), type: "decimal" as const };
+        const picker = new SettingsDialogModel({
+            title: "Backfill history",
+            message: "Enter a year to import Health Connect readings for your reports. They stay on this device. Your reflections and manual entries won’t change.",
+            field,
+            actions: [new ActionButtonModel({
+                labelStr: "Import year", iconClass: ICONS.Monthly,
+                onClick: () => {
+                    const year = Number(field.value);
+                    if (!Number.isInteger(year) || year < 1970 || year > current) {
+                        dialog.update(new SettingsDialogModel({
+                            title: "Enter a year from 1970 to " + current, state: "error",
+                            dismissLabel: "Try again", onDismiss: () => dialog.update(picker)
+                        }));
+                        return;
+                    }
+                    void this.backfill(year);
+                }
+            })]
+        });
+        dialog.update(picker);
+    }
+
+    private async backfill(year: number) {
+        const service = this.deviceMetricsSyncService;
+        if (!service?.backfill || this.backfillDialog) return;
+        const dialog = this.screen.dialog;
+        const progress = new SettingsDialogModel({
+            state: "busy", title: "Importing " + year + "…", dismissLabel: "Hide",
+            message: "Reading available days from Health Connect."
+        });
+        this.backfillDialog = progress;
+        dialog.update(progress);
+        this.refresh();
+        try {
+            const { days, history } = await service.backfill(year);
+            if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
+                title: !history ? "History access unavailable" :
+                    days ? "Imported " + days + (days === 1 ? " day" : " days") : "No readings found",
+                state: days ? "success" : undefined,
+                message: !history ? "To import a year, allow Pulse to read past data in Health Connect if your device supports it." :
+                    days ? "Your reports can now use these readings for " + year + "." : "Check your Health Connect permissions and the selected year."
+            }));
+        } catch {
+            if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
+                state: "error", title: "Couldn’t import " + year,
+                message: "Check Health Connect access and available device storage, then try again."
+            }));
+        } finally {
+            this.backfillDialog = undefined;
+            this.refresh();
+        }
     }
 
     private editField(title: string, value: string, save: (value: string) => void, type: "text" | "password" = "text") {

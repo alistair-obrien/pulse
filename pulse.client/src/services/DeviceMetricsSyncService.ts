@@ -1,11 +1,12 @@
-import type { MonthValues } from "../models/Month";
-import type { DateKey } from "../utils/DateUtils";
+import type { DayValues } from "../models/PeriodSummary";
+import type { DateKey, ReportPeriod } from "../utils/DateUtils";
 
 export interface DeviceMetricsSyncService {
     
     initialize(): void;
     isAvailable(): Promise<boolean>;
     sync(date: Date): void;
-    readMonth?(date: DateKey): Promise<Record<DateKey, MonthValues>>;
+    backfill?(year: number): Promise<{ days: number; history: boolean }>;
+    readReport?(date: DateKey, period: ReportPeriod): Promise<Record<DateKey, DayValues>>;
     configure(): void;
 }

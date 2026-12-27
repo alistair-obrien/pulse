@@ -1,14 +1,14 @@
-import type { BodyReadings, MonthInput, MonthlyReflection, MonthlyReport, MonthlyStatId } from "../../models/Month";
+import type { BodyReadings, ReportInput, ReportReflection, ReportStats, StatId } from "../../models/PeriodSummary";
 import { fromDateKey } from "../../utils/DateUtils";
 import { CardHeader, CardHeaderModel } from "./CardHeader";
 import { Component, ComponentModel } from "./Component";
 import { ICONS } from "./ICONS";
 
 interface Stat {
-    id: MonthlyStatId;
+    id: StatId;
     label: string;
     unit: string;
-    edit?: MonthInput;
+    edit?: ReportInput;
     decimals?: number;
 }
 
@@ -52,7 +52,7 @@ function formatChange(stat: Stat, change: number) {
     return (change > 0 ? "↑ " : "↓ ") + (stat.id === "bodyFat" ? value.replace("%", " pp") : value);
 }
 
-export function formatMonthlyReport(report: MonthlyReport, reflection: MonthlyReflection) {
+export function formatReport(report: ReportStats, reflection: ReportReflection) {
     const sections: string[] = [];
     for (const section of reportSections) {
         const lines: string[] = [];
@@ -70,22 +70,22 @@ export function formatMonthlyReport(report: MonthlyReport, reflection: MonthlyRe
     return sections.join("\n\n");
 }
 
-export class MonthReportModel extends ComponentModel<MonthReport> {
-    readonly component = MonthReport;
-    readonly report: MonthlyReport;
-    readonly inputs?: MonthlyReflection["inputs"];
+export class PeriodReportModel extends ComponentModel<PeriodReport> {
+    readonly component = PeriodReport;
+    readonly report: ReportStats;
+    readonly inputs?: ReportReflection["inputs"];
     readonly totalSteps?: number;
     readonly healthUnavailable?: boolean;
     readonly readings?: BodyReadings;
-    readonly onEdit?: (key: MonthInput, label: string, unit: string) => void;
+    readonly onEdit?: (key: ReportInput, label: string, unit: string) => void;
 
     constructor(args: {
-        report: MonthlyReport;
-        inputs?: MonthlyReflection["inputs"];
+        report: ReportStats;
+        inputs?: ReportReflection["inputs"];
         totalSteps?: number;
         healthUnavailable?: boolean;
         readings?: BodyReadings;
-        onEdit?: (key: MonthInput, label: string, unit: string) => void;
+        onEdit?: (key: ReportInput, label: string, unit: string) => void;
     }) {
         super();
         this.report = args.report;
@@ -97,7 +97,7 @@ export class MonthReportModel extends ComponentModel<MonthReport> {
     }
 }
 
-export class MonthReport extends Component<MonthReportModel> {
+export class PeriodReport extends Component<PeriodReportModel> {
     protected render() {
         const { report, onEdit, inputs, totalSteps } = this.model;
         this.root.className = "month-report";

@@ -19,8 +19,32 @@ export function fromDateKey(dateKey: DateKey): Date {
     return new Date(year, month - 1, day);
 }
 
-export function periodKey(date: Date, monthly: boolean): DateKey {
-    return toDateKey(monthly ? new Date(date.getFullYear(), date.getMonth(), 1) : date);
+export const periods = {
+    day: { label: "Daily", months: 0 },
+    month: { label: "Monthly", months: 1, reflection: "MonthlyReflection" },
+    quarter: { label: "Quarterly", months: 3, reflection: "QuarterlyReflection" },
+    year: { label: "Yearly", months: 12, reflection: "YearlyReflection" }
+} as const;
+
+export type Period = keyof typeof periods;
+export type ReportPeriod = Exclude<Period, "day">;
+
+export function periodKey(date: Date, period: Period): DateKey {
+    if (period === "day") return toDateKey(date);
+    const months = periods[period].months;
+    return toDateKey(new Date(date.getFullYear(), date.getMonth() - date.getMonth() % months, 1));
+}
+
+export function previousPeriod(date: DateKey, period: ReportPeriod) {
+    const first = fromDateKey(date);
+    first.setMonth(first.getMonth() - periods[period].months);
+    return toDateKey(first);
+}
+
+export function periodTitle(date: Date, period: ReportPeriod) {
+    if (period === "year") return String(date.getFullYear());
+    if (period === "quarter") return "Q" + (Math.floor(date.getMonth() / 3) + 1) + " " + date.getFullYear();
+    return date.toLocaleDateString("en-GB", { month: "long" });
 }
 
 // Returns the UTC range covering exactly one local calendar day.
