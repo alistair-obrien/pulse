@@ -1,77 +1,70 @@
 import { Component, ComponentModel } from "./Component";
 import { DateRow, type DateRowModel } from "./DateRow";
-import type { Div } from "./Div";
+import { Div } from "./Div";
 import { PublishButton, type PublishButtonModel } from "./PublishButton";
+
+const DATE_FADE_THRESHOLD = 160;
+const DATE_FADE_DISTANCE = 10;
 
 export class MyDayHeaderModel extends ComponentModel<MyDayHeader> {
     readonly component = MyDayHeader;
+    readonly dateRowModel: DateRowModel;
+    readonly publishButtonModel?: PublishButtonModel;
 
-    date: Date;
-    dateFadeThreshold:number;
-    dateFadeDistance:number;
-    heroAreaVisibleHeight:number;
-    dateRowModel:DateRowModel;
-    publishButtonModel: PublishButtonModel;
-
-    constructor(args: { 
-        date: Date;
-        dateFadeThreshold:number;
-        dateFadeDistance:number;
-        heroAreaVisibleHeight:number;
-        publishButtonModel:PublishButtonModel;
-        dateRowModel:DateRowModel;
-    }) {
+    constructor(args: { dateRowModel: DateRowModel; publishButtonModel?: PublishButtonModel }) {
         super();
-
-        this.date = args.date;
-        this.dateFadeThreshold = args.dateFadeThreshold;
-        this.dateFadeDistance = args.dateFadeDistance;
-        this.heroAreaVisibleHeight = args.heroAreaVisibleHeight
-        this.publishButtonModel = args.publishButtonModel;
         this.dateRowModel = args.dateRowModel;
+        this.publishButtonModel = args.publishButtonModel;
     }
 }
 
 export class MyDayHeader extends Component<MyDayHeaderModel> {
-    dateRow: DateRow;
-    publishButton: PublishButton;
+    private readonly dateRow = new DateRow();
+    private readonly publishButton = new PublishButton();
+    private readonly spacer = new Div();
+    private content!: Div;
+    readonly body = new Div();
 
     constructor() {
         super();
         this.root.className = "header";
-
-        this.publishButton = new PublishButton();
-        this.root.append(this.publishButton.root);
-
-        this.dateRow = new DateRow();
-        this.root.append(this.dateRow.root);
+        this.spacer.className = "hero-spacer";
+        this.body.className = "header-body";
+        this.append(this.dateRow);
     }
 
-    // HACKS
-    setContentRoot(contentRoot: Div) {
-        contentRoot.root.addEventListener("scroll", () => {
-            const y = contentRoot.root.scrollTop;
-
-            const opacity = 1 - ((y - this.model.dateFadeThreshold) / (this.model.dateFadeDistance));
-            this.dateRow.style.opacity = `${opacity}`;
-            this.root.style.height = `${this.model.heroAreaVisibleHeight - y}px`;
-        }
-        );
-
-        // If we need a top header again we can use this to smooth fade it out when scrolling
-        // contentRoot.addEventListener("scroll", () => {
-        //     const y = contentRoot.scrollTop;
-        //     const start = HEADER_FADE_THRESHOLD;
-        //     const end = HEADER_FADE_THRESHOLD + HEADER_FADE_DIST;
-        //     const opacity = 1 - ((y - start) / (end - start));
-        //     headerInner.style.opacity = `${opacity}`;
-        // });
+    setContentRoot(content: Div) {
+        this.content = content;
+        content.append(this.spacer, this.body);
+        content.root.addEventListener("scroll", () => this.updateScroll());
     }
 
-    protected render(): void {
+    private updateScroll() {
+        const y = Math.max(0, this.content.root.scrollTop);
+        const opacity = 1 - (y - DATE_FADE_THRESHOLD) / DATE_FADE_DISTANCE;
+        this.dateRow.style.opacity = String(opacity);
+        this.dateRow.style.visibility = opacity <= 0 ? "hidden" : "visible";
+        this.root.style.height = `max(0px, calc(var(--hero-area-visible-height) - ${y}px))`;
+    }
+
+    get scrollOffset() {
+        return Math.max(0, Math.min(this.content.root.scrollTop, this.spacer.root.offsetHeight));
+    }
+
+    resetContentScroll(offset = this.scrollOffset) {
+        // Return to the first entry without moving the period switch, even on short pages.
+        this.body.style.minHeight = `calc(100% - var(--hero-area-visible-height) + ${offset}px)`;
+        this.content.root.scrollTop = offset;
+        this.updateScroll();
+    }
+
+    protected render() {
         this.dateRow.update(this.model.dateRowModel);
-        this.publishButton.update(this.model.publishButtonModel);
+        if (this.model.publishButtonModel) {
+            this.publishButton.update(this.model.publishButtonModel);
+            if (!this.publishButton.root.parentElement) this.root.prepend(this.publishButton.root);
+        } else {
+            this.publishButton.root.remove();
+        }
     }
-
-    // Update Children too
 }

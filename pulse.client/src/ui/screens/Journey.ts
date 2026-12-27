@@ -1,7 +1,8 @@
 import { Component, ComponentModel } from "../components/Component";
 import { ActionButton, ActionButtonModel } from "../components/ActionButton";
 import { ICONS } from "../components/ICONS";
-import { DateRow, type DateRowModel } from "../components/DateRow";
+import type { DateRowModel } from "../components/DateRow";
+import { MyDayHeader, MyDayHeaderModel } from "../components/MyDayHeader";
 import { PeriodSwitch } from "../components/PeriodSwitch";
 import { Div } from "../components/Div";
 import { HeroArea, type HeroAreaModel } from "../components/HeroArea";
@@ -11,7 +12,7 @@ import { SettingsDialog, SettingsDialogModel } from "../components/SettingsDialo
 export class JourneyScreen extends Component<JourneyScreenModel> {
     readonly dialog = new SettingsDialog();
     private readonly hero = new HeroArea();
-    private readonly dateRow = new DateRow();
+    readonly header = new MyDayHeader();
     private readonly period = new PeriodSwitch();
     readonly group = new JourneyStepGroup();
     private readonly content = new Div();
@@ -23,12 +24,9 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
         super();
         this.root.className = "screen-container";
 
-        const banner = new Div();
-        banner.className = "journey-header";
-        const header = new Div();
-        header.className = "header";
-        header.append(this.dateRow);
-        banner.append(this.hero, header);
+        this.content.className = "content";
+        this.header.setContentRoot(this.content);
+        this.hero.setContentRoot(this.content);
 
         const filter = new Div();
         filter.className = "journey-filter";
@@ -43,9 +41,11 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
         this.count.setAttribute("aria-live", "polite");
         filter.append(this.everyone, this.onlyMe, this.count);
 
-        this.content.className = "content";
-        this.content.append(this.group);
-        this.append(banner, this.period, filter, this.content, this.dialog);
+        const filters = new Div();
+        filters.className = "journey-filters";
+        filters.append(this.period, filter);
+        this.header.body.append(filters, this.group);
+        this.append(this.header, this.hero, this.content, this.dialog);
     }
 
     showError(title: string) {
@@ -56,20 +56,20 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
 
     private selectFilter(onlyMe: boolean) {
         if (this.model.onlyMe === onlyMe) return;
-        this.content.root.scrollTop = 0;
+        this.header.resetContentScroll();
         this.model.onFilterChange(onlyMe);
     }
 
     protected render() {
         this.hero.update(this.model.heroAreaModel);
-        this.dateRow.update(this.model.dateRowModel);
+        this.header.update(new MyDayHeaderModel({ dateRowModel: this.model.dateRowModel }));
         this.period.update(this.model.dateRowModel);
         this.everyone.root.setAttribute("aria-pressed", String(!this.model.onlyMe));
         this.onlyMe.root.setAttribute("aria-pressed", String(this.model.onlyMe));
         this.count.textContent = this.model.group.label;
-        this.group.update(this.model.group);
         if (!this.model.group.journeyStepCards.length)
-            this.content.root.scrollTop = 0;
+            this.header.resetContentScroll();
+        this.group.update(this.model.group);
     }
 }
 

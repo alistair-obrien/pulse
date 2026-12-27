@@ -1,19 +1,3 @@
-// The total height of the hero area (Partly occluded by content based on visible height)
-const HERO_AREA_TOTAL_HEIGHT = 400;
-// The total visible height of the hero area. Used to set the size of the header
-const HERO_AREA_VISIBLE_HEIGHT = 280;
-
-// At what scroll distance the date should start fading out
-const DATE_FADE_THRESHOLD = 160;
-// How much distance the fade takes to finish
-const DATE_FADE_DIST = 10;
-
-// // At what scroll distance the header should start fading out
-// const HEADER_FADE_THRESHOLD = 50;
-// // How much distance the fade takes to finish
-// const HEADER_FADE_DIST = 10;
-
-
 import { Clipboard } from "@capacitor/clipboard";
 import { type MetricTypeId, type MetricTypes, MetricTypeIds } from "../models/MetricRegistry";
 
@@ -141,22 +125,15 @@ export class MyDayController {
             image = snapshots[0].imageUrl;
         }
 
-        const heroHeight = monthly ? 160 : HERO_AREA_VISIBLE_HEIGHT;
         const published = journeyStep?.published ?? false;
         // console.log(JSON.stringify(journeyStep));
         // console.log(published);
 
         this.model = new MyDayScreenModel({
             contextMenu: new ContextMenuModel({ isOpen: false, items: []}),
-            heroAreaVisibleHeight: heroHeight,
-            heroAreaTotalHeight: monthly ? 225 : HERO_AREA_TOTAL_HEIGHT,
             selectedDate: newDate,
             selectedDateKey: newDateKey,
             headerModel: new MyDayHeaderModel({
-                date: newDate,
-                dateFadeThreshold: monthly ? 68 : DATE_FADE_THRESHOLD,
-                dateFadeDistance: DATE_FADE_DIST,
-                heroAreaVisibleHeight: heroHeight,
                 publishButtonModel: new PublishButtonModel( 
                     {
                         published: published,
@@ -647,15 +624,9 @@ export class MyDayController {
         return new MyDayScreenModel({
 
             contextMenu: new ContextMenuModel({ isOpen: true, items: []}),
-            heroAreaVisibleHeight: HERO_AREA_VISIBLE_HEIGHT,
-            heroAreaTotalHeight: HERO_AREA_TOTAL_HEIGHT,
             selectedDate: newDate,
             selectedDateKey: newDateKey,
             headerModel: new MyDayHeaderModel({
-                date: newDate,
-                dateFadeThreshold: DATE_FADE_THRESHOLD,
-                dateFadeDistance: DATE_FADE_DIST,
-                heroAreaVisibleHeight: HERO_AREA_VISIBLE_HEIGHT,
                 publishButtonModel: new PublishButtonModel({
                     published: false,
                     onClick: () => null

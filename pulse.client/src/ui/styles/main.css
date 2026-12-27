@@ -257,15 +257,7 @@ h3 {
 }
 
 .header .date-row {
-    /* position: absolute; */
-    left: 0;
-    right: 0;
-
-    /* margin-left: 20px;
-    margin-right: 20px; */
-    
-    height: 100%;
-
+    grid-row: 2;
     padding-left: 24px;
     padding-right: 24px;
 }
@@ -273,14 +265,31 @@ h3 {
 /* >>> HEADER <<< */
 .header {
     position: absolute;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    /* Reserve My Day's publish row so dates line up in Journey too. */
+    grid-template-rows: 44px minmax(0, 1fr);
+    container-type: size;
+    overflow: clip;
     width: 100%;
     opacity: 1;
     top: 0;
     height: var(--hero-area-visible-height);
     z-index: 100;
-    /* background-color: blue; */
+}
+
+.header .publish-button {
+    justify-self: end;
+}
+
+@container (height < 44px) {
+    .header .publish-button {
+        visibility: hidden;
+    }
+}
+
+.header-body {
+    display: flow-root;
+    overflow-anchor: none;
 }
 
 .action-buttons-row {
@@ -407,8 +416,8 @@ h3 {
 }
 
 .content {
-    /* display: flex; */
-    flex-direction: column;
+    flex: 1;
+    scrollbar-gutter: stable;
     background: none;
     will-change: transform, opacity;
     overflow-y: auto;

@@ -220,11 +220,18 @@ export class PulseApp {
     }
 
     changeScreen(newScreen: Component<any>) {
+        const journals = [this.myDayController.screen, this.journeyController.screen];
+        const current = journals.find(screen => screen.root.classList.contains("active"));
+        const next = journals.find(screen => screen === newScreen);
+        const offset = current?.header.scrollOffset;
+
         for (const screen of this.screenContainer.children) {
             screen.classList.remove("active");
         }
 
         newScreen.root.classList.add("active");
+        if (next && next !== current && offset !== undefined)
+            next.header.resetContentScroll(offset);
     }
     
     // Probabky want screen controller

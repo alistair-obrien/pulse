@@ -1,4 +1,4 @@
-.monthly .content > .card[hidden] {
+.monthly .header-body > .card[hidden] {
     display: none;
 }
 

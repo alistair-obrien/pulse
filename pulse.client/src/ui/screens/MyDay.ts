@@ -20,8 +20,6 @@ export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
     readonly component = MyDayScreen;
 
     contextMenu: ContextMenuModel;
-    heroAreaVisibleHeight:number;
-    heroAreaTotalHeight:number;
     selectedDate:Date; // TODO: Lets make this obsolete and stick to date keys?
     selectedDateKey:DateUtils.DateKey;
     headerModel:MyDayHeaderModel;
@@ -31,8 +29,6 @@ export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
 
     constructor(args: {
         contextMenu: ContextMenuModel;
-        heroAreaVisibleHeight:number;
-        heroAreaTotalHeight:number;
         selectedDate:Date;
         selectedDateKey:DateUtils.DateKey;
         headerModel:MyDayHeaderModel;
@@ -43,8 +39,6 @@ export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
         super();
 
         this.contextMenu = args.contextMenu;
-        this.heroAreaVisibleHeight = args.heroAreaVisibleHeight;
-        this.heroAreaTotalHeight = args.heroAreaTotalHeight;
         this.selectedDate = args.selectedDate;
         this.selectedDateKey = args.selectedDateKey;
         this.headerModel = args.headerModel;
@@ -58,10 +52,9 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
     readonly dialog = new SettingsDialog();
     private readonly period = new PeriodSwitch();
         
-    private readonly header: MyDayHeader;
+    readonly header: MyDayHeader;
     
     private readonly heroArea: HeroArea;
-    private readonly heroSpacer: Div;
     
     private readonly content: Div;
     
@@ -90,9 +83,6 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
         this.heroArea = new HeroArea();
         this.heroArea.setContentRoot(this.content);
         
-        this.heroSpacer = new Div();
-        this.heroSpacer.className = "hero-spacer";
-
         this.metricSectionCards = [];
 
         this.myDayActionsCard = new Card();
@@ -100,8 +90,7 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
         this.metricSectionCardsContainer = new Div();
         this.metricSectionCardsContainer.className = "metric-cards-section";
 
-        this.content.append(
-            this.heroSpacer,
+        this.header.body.append(
             this.period,
             this.metricSectionCardsContainer,
             this.myDayActionsCard
@@ -123,12 +112,10 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
     protected render(): void {
         const period = this.model.headerModel.dateRowModel;
         if (this.root.classList.contains("monthly") !== period.monthly)
-            this.content.root.scrollTop = 0;
+            this.header.resetContentScroll();
         this.root.classList.toggle("monthly", period.monthly);
         this.period.update(period);
         this.myDayActionsCard.root.hidden = period.monthly;
-        this.root.style.setProperty('--hero-area-visible-height', `${this.model.heroAreaVisibleHeight}px`);
-        this.root.style.setProperty('--hero-area-total-height', `${this.model.heroAreaTotalHeight}px`);
 
         this.header.update(this.model.headerModel);
 
