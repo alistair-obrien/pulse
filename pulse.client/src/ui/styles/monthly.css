@@ -1,5 +1,16 @@
-.monthly .header-body > .card[hidden] {
+.header-body > .card[hidden] {
     display: none;
+}
+
+.period-loading h3 {
+    text-align: center;
+    color: var(--settings-accent);
+    font: 650 14px Manrope, sans-serif;
+    padding: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .period-loading i { animation: settings-spin .8s linear infinite; }
 }
 
 .monthly .metric-cards-section .card {
@@ -172,6 +183,10 @@
 }
 
 .month-report small i { margin-left: 5px; }
+.month-report .report-row span small {
+    text-align: left;
+    font-size: 11px;
+}
 .month-report strong { white-space: nowrap; }
 .month-report button small { color: var(--settings-accent); }
 .shared-journey-entry .month-report section { padding: 8px 0; }

@@ -19,6 +19,7 @@ export type MonthlyReport = Partial<Record<MonthlyStatId, {
 }>>;
 
 export type MonthValues = Partial<Record<MonthlyStatId, number>>;
+export type BodyReadings = Partial<Record<"height" | "weight" | "bodyFat", { date: DateKey; value: number }>>;
 export type MonthInput = "height" | "weight" | "bodyFat" | "visceralFat" | "distance" | "calorieGoal" | "proteinGoal";
 
 export interface MonthlyReflection {
@@ -36,6 +37,7 @@ export interface Month {
     previousInputs?: MonthlyReflection["inputs"];
     offline: boolean;
     healthUnavailable?: boolean;
+    readings: BodyReadings;
 }
 
 export function previousMonth(date: DateKey) {
@@ -49,6 +51,14 @@ export function buildMonth(date: DateKey, metrics: MetricsRepository,
     device?: Record<DateKey, MonthValues>): Month {
     const moments: Moment[] = [];
     const today = toDateKey(new Date());
+    const readings: BodyReadings = {};
+    for (const [day, values] of Object.entries(device ?? {})) {
+        if (day > today || day.slice(0, 7) > date.slice(0, 7)) continue;
+        for (const id of ["height", "weight", "bodyFat"] as const) {
+            const value = values[id];
+            if (value && (!readings[id] || day > readings[id].date)) readings[id] = { date: day, value };
+        }
+    }
     const previousDate = previousMonth(date);
     const previousInputs = metrics.resolveMetric(previousDate, "MonthlyReflection").inputs;
     let steps = 0;
@@ -74,7 +84,10 @@ export function buildMonth(date: DateKey, metrics: MetricsRepository,
 
             const health = device?.[key];
             const weight = health?.weight ?? read("Weight");
-            if (weight > 0) values.weight = weight;
+            if (weight > 0) {
+                values.weight = weight;
+                if (first === date && readings.weight && key > readings.weight.date) delete readings.weight;
+            }
             if (health?.height) values.height = health.height;
             if (health?.bodyFat) values.bodyFat = health.bodyFat;
 
@@ -107,7 +120,7 @@ export function buildMonth(date: DateKey, metrics: MetricsRepository,
 
     const previous = summarize(previousDate);
     const values = summarize(date);
-    return { date, moments, steps, values, previous, previousInputs, offline };
+    return { date, moments, steps, values, previous, previousInputs, offline, readings };
 }
 
 export function monthlyReport(month: Month, reflection: MonthlyReflection): MonthlyReport {
@@ -115,7 +128,7 @@ export function monthlyReport(month: Month, reflection: MonthlyReflection): Mont
     const inputs = reflection.inputs;
     const previous = { ...month.previous, ...month.previousInputs };
     const values = { ...month.values, ...inputs };
-    values.height ??= previous.height;
+    values.height ??= month.readings.height?.value ?? previous.height;
     for (const id of monthlyStats) {
         const value = values[id];
         if (value == null) continue;
@@ -128,7 +141,8 @@ export function monthlyReport(month: Month, reflection: MonthlyReflection): Mont
         report[id] = {
             value: rounded / scale,
             goal: goal == null ? undefined : Math.round(goal),
-            change: prior == null ? undefined : (rounded - Math.round(prior * scale)) / scale
+            change: prior == null || (id === "height" && !inputs?.height && !month.values.height)
+                ? undefined : (rounded - Math.round(prior * scale)) / scale
         };
     }
     return report;

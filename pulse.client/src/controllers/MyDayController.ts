@@ -27,7 +27,7 @@ import type { JourneyController } from "./JourneyController";
 
 // Utils
 import { fromDateKey, getHoursAndMinutesStrFromTime, periodKey, toDateKey, type DateKey } from "../utils/DateUtils";
-import { buildMonth, monthlyReport, previousMonth, type Month, type MonthInput } from "../models/Month";
+import { buildMonth, monthlyReport, previousMonth, type Month, type MonthInput, type MonthValues } from "../models/Month";
 import { formatMonthlyReport, MonthReportModel } from "../ui/components/MonthReport";
 import { MonthMomentsModel } from "../ui/components/MonthMoments";
 import { SettingsDialogModel } from "../ui/components/SettingsDialog";
@@ -42,6 +42,7 @@ import type { PulseApp } from "../ui/PulseApp";
 
 export class MyDayController {
     private loadId = 0;
+    private readonly monthPreviews = new WeakMap<UserSession["metrics"], Map<DateKey, Month>>();
     model:MyDayScreenModel;
     screen:MyDayScreen;
 
@@ -100,14 +101,22 @@ export class MyDayController {
         await this.loadDate(new Date()); // Loads today
     }
 
-    private async loadMonth(date: DateKey) {
+    private async loadMonth(date: DateKey, loadId: number, preview: () => void) {
         const metrics = this.userSession.metrics;
-        const [cloud, previous, current] = await Promise.all([
-            this.cloudMetricsSyncService?.loadMonth(date).catch(() => null),
+        const device = Promise.all([
             this.deviceMetricsSyncService?.readMonth?.(previousMonth(date)).catch(() => null),
             this.deviceMetricsSyncService?.readMonth?.(date).catch(() => null)
         ]);
-        const month = buildMonth(date, metrics, cloud ?? undefined, cloud === null, { ...previous, ...current });
+        const cloud = await this.cloudMetricsSyncService?.loadMonth(date).catch(() => null);
+        if (this.deviceMetricsSyncService?.readMonth) preview();
+        const [previous, current] = await device;
+        if (loadId !== this.loadId || metrics !== this.userSession.metrics) return;
+        const days: Record<DateKey, MonthValues> = { ...previous };
+        for (const [key, values] of Object.entries(current ?? {})) {
+            // A last-known measurement can fall on a day in the comparison month.
+            days[key] = { ...days[key], ...values };
+        }
+        const month = buildMonth(date, metrics, cloud ?? undefined, cloud === null, days);
         month.healthUnavailable = current === null || previous === null;
         return month;
     }
@@ -126,39 +135,11 @@ export class MyDayController {
 
         const maxDate = today;
 
-        const [journeyStep, month] = await Promise.all([
-            this.journeyController.getJourneyStep(newDate, monthly).catch(() => null),
-            monthly ? this.loadMonth(newDateKey) : undefined
-        ]);
-        if (loadId !== this.loadId || metrics !== this.userSession.metrics) return false;
-        const snapshots = month ? month.moments : metrics.resolveMetric(newDateKey, MetricTypeIds.Snapshots);
-
-        let image = this.imageService.getRandomImageUrl(newDate.getFullYear() + newDate.getMonth() + newDate.getDate());
-        if (snapshots.length > 0) {
-            image = snapshots[0].imageUrl;
-        }
-
-        const published = journeyStep?.published ?? false;
-        // console.log(JSON.stringify(journeyStep));
-        // console.log(published);
-
-        this.model = new MyDayScreenModel({
+        const model = new MyDayScreenModel({
             contextMenu: new ContextMenuModel({ isOpen: false, items: []}),
             selectedDate: newDate,
             selectedDateKey: newDateKey,
             headerModel: new MyDayHeaderModel({
-                publishButtonModel: new PublishButtonModel( 
-                    {
-                        published: published,
-                        onClick: () => this.journeyController.publish({
-                            dateKey: newDateKey,
-                            month,
-                            previous: journeyStep ?? undefined,
-                            dialog: this.screen.dialog,
-                            onSaved: () => this.refreshIfDate(newDate, monthly)
-                        })
-                    }
-                ), 
                 dateRowModel: new DateRowModel({
                     date: newDate,
                     minDate: minDate,
@@ -174,16 +155,70 @@ export class MyDayController {
                     }
                 })
             }),
-            heroAreaModel: new HeroAreaModel({
-                imageUrl: image
-            }),
+            heroAreaModel: this.model.heroAreaModel,
             metricSectionCardModels: [],
             myDayActionsModel: new CardModel ({
                 content: []
             })
         })
 
+        const navigating = monthly !== this.model.headerModel.dateRowModel.monthly ||
+            (monthly && newDateKey !== this.model.selectedDateKey);
+        const preview = (draftLoaded = false) => {
+            if (!navigating || loadId !== this.loadId || metrics !== this.userSession.metrics) return;
+            if (draftLoaded && model.metricSectionCardModels.length) return;
+            this.model = model;
+            model.loading = true;
+            if (monthly) {
+                const cached = this.monthPreviews.get(metrics)?.get(newDateKey);
+                const draft = metrics.resolveMetric(newDateKey, MetricTypeIds.MonthlyReflection);
+                if (cached || draftLoaded || draft.text || draft.intention || !this.cloudMetricsSyncService?.isAvailable())
+                    this.buildMonthCards(cached, false, true);
+            }
+            this.screen.update(model);
+        };
+        preview();
+
+        const [journeyStep, month] = await Promise.all([
+            this.journeyController.getJourneyStep(newDate, monthly).catch(() => null),
+            monthly ? this.loadMonth(newDateKey, loadId, () => preview(true)) : undefined
+        ]);
+        if (loadId !== this.loadId || metrics !== this.userSession.metrics) return false;
+        const snapshots = month ? month.moments : metrics.resolveMetric(newDateKey, MetricTypeIds.Snapshots);
+        const published = journeyStep?.published ?? false;
+        model.loading = false;
+        model.metricSectionCardModels = [];
+        model.heroAreaModel = new HeroAreaModel({
+            imageUrl: snapshots[0]?.imageUrl || this.imageService.getRandomImageUrl(
+                newDate.getFullYear() + newDate.getMonth() + newDate.getDate())
+        });
+        model.headerModel = new MyDayHeaderModel({
+            dateRowModel: model.headerModel.dateRowModel,
+            publishButtonModel: new PublishButtonModel({
+                published,
+                onClick: () => this.journeyController.publish({
+                    dateKey: newDateKey,
+                    month,
+                    previous: journeyStep ?? undefined,
+                    dialog: this.screen.dialog,
+                    onSaved: () => this.refreshIfDate(newDate, monthly)
+                })
+            })
+        });
+        this.model = model;
+
         if (month) {
+            const cache = this.monthPreviews.get(metrics) ?? new Map<DateKey, Month>();
+            cache.set(newDateKey, { ...month, moments: [] });
+            // The comparison already contains the preceding month's numbers.
+            const previous = previousMonth(newDateKey);
+            if (!cache.has(previous) && Object.keys(month.previous).length) {
+                cache.set(previous, {
+                    date: previous, values: month.previous, previous: {}, moments: [],
+                    steps: 0, offline: month.offline, readings: {}
+                });
+            }
+            this.monthPreviews.set(metrics, cache);
             this.buildMonthCards(month, published, journeyStep === null);
             return true;
         }
@@ -451,13 +486,15 @@ export class MyDayController {
         return true;
     }
 
-    private buildMonthCards(month: Month, published: boolean, sharingUnknown: boolean) {
+    private buildMonthCards(month: Month | undefined, published: boolean, sharingUnknown: boolean) {
         const metrics = this.userSession.metrics;
-        const get = () => metrics.resolveMetric(month.date, MetricTypeIds.MonthlyReflection);
+        const date = this.model.selectedDateKey;
+        const get = () => metrics.resolveMetric(date, MetricTypeIds.MonthlyReflection);
+        const loading = this.model.loading;
         const field = (key: "text" | "intention", placeholderText: string) => new MetricTextInputFieldModel({
             placeholderText,
             getter: () => get()[key],
-            setter: value => metrics.setUserEditMetric(month.date, MetricTypeIds.MonthlyReflection, {
+            setter: value => metrics.setUserEditMetric(date, MetricTypeIds.MonthlyReflection, {
                 ...get(), [key]: value
             })
         });
@@ -465,18 +502,21 @@ export class MyDayController {
         header.content.push(
             new CardHeaderModel({ title: "Reflections", iconClass: ICONS.Reflection }),
             new CardHeaderModel({
-                title: sharingUnknown ? "Sharing unknown" : published ? "Shared in Journey" : "Private",
-                iconClass: sharingUnknown ? ICONS.CloudError : published ? ICONS.Everyone : ICONS.Private
+                title: loading ? "Syncing…" : sharingUnknown ? "Sharing unknown" : published ? "Shared in Journey" : "Private",
+                iconClass: loading ? ICONS.CloudSync : sharingUnknown ? ICONS.CloudError : published ? ICONS.Everyone : ICONS.Private
             })
         );
         const title = this.model.selectedDate.toLocaleDateString("en-GB", { month: "long" });
         const cards = this.model.metricSectionCardModels;
-        cards.push(new CardModel({ content: [
+        const reflectionCard = new CardModel({ content: [
             header,
             field("text", `What do you want to remember about ${title}?`),
             new CardHeaderModel({ title: "Next cycle changes · Optional", iconClass: ICONS.None }),
-            field("intention", "What would you like to change next month?"),
-            new ActionButtonModel({
+            field("intention", "What would you like to change next month?")
+        ] });
+        cards.push(reflectionCard);
+        if (!month) return;
+        if (!loading) reflectionCard.content.push(new ActionButtonModel({
                 labelStr: published ? "Save edits privately" : "Save privately", iconClass: ICONS.Private,
                 onClick: async () => {
                     const reflection = get();
@@ -500,8 +540,7 @@ export class MyDayController {
                         }));
                     }
                 }
-            })
-        ] }));
+            }));
         if (month.moments.length) cards.push(new CardModel({ content: [
             new CardHeaderModel({ title: "Moments to remember", iconClass: ICONS.Snapshots }),
             new MonthMomentsModel({ moments: month.moments })
@@ -516,18 +555,21 @@ export class MyDayController {
                 iconClass: month.offline ? ICONS.CloudError : ICONS.None
             })
         );
-        cards.push(new CardModel({ content: [
+        const reportCard = new CardModel({ content: [
             comparison,
             new MonthReportModel({
                 report: monthlyReport(month, get()), inputs: get().inputs, totalSteps: month.steps,
+                readings: month.readings,
                 healthUnavailable: month.healthUnavailable,
-                onEdit: (key, label, unit) => this.editMonthInput(month, key, label, unit, () => {
+                onEdit: loading ? undefined : (key, label, unit) => this.editMonthInput(month, key, label, unit, () => {
                     cards.length = 0;
                     this.buildMonthCards(month, published, sharingUnknown);
                     this.screen.update(this.model);
                 })
-            }),
-            new ActionButtonModel({
+            })
+        ] });
+        cards.push(reportCard);
+        if (!loading) reportCard.content.push(new ActionButtonModel({
                 labelStr: "Copy full report", iconClass: ICONS.CopyText,
                 onClick: async () => {
                     const reflection = get();
@@ -543,8 +585,7 @@ export class MyDayController {
                         this.screen.dialog.update(new SettingsDialogModel({ title: "Couldn’t copy the report", state: "error" }));
                     }
                 }
-            })
-        ] }));
+            }));
     }
 
     private editMonthInput(month: Month, key: MonthInput, label: string, unit: string, onApply: () => void) {

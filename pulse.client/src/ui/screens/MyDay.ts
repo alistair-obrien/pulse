@@ -6,6 +6,8 @@ import "remixicon/fonts/remixicon.css";
 import { Component, ComponentModel } from "../components/Component";
 import { Div} from "../components/Div";
 import { Card, CardModel } from "../components/Card";
+import { CardHeaderModel } from "../components/CardHeader";
+import { ICONS } from "../components/ICONS";
 import { MyDayHeader, MyDayHeaderModel } from "../components/MyDayHeader";
 import { HeroArea, HeroAreaModel } from "../components/HeroArea";
 
@@ -18,6 +20,7 @@ import "../styles/monthly.css";
 
 export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
     readonly component = MyDayScreen;
+    loading = false;
 
     contextMenu: ContextMenuModel;
     selectedDate:Date; // TODO: Lets make this obsolete and stick to date keys?
@@ -51,6 +54,8 @@ export class MyDayScreenModel extends ComponentModel<MyDayScreen> {
 export class MyDayScreen extends Component<MyDayScreenModel> {
     readonly dialog = new SettingsDialog();
     private readonly period = new PeriodSwitch();
+    private readonly loading = new Card();
+    private loadingModel?: MyDayScreenModel;
         
     readonly header: MyDayHeader;
     
@@ -86,12 +91,15 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
         this.metricSectionCards = [];
 
         this.myDayActionsCard = new Card();
+        this.loading.root.setAttribute("role", "status");
+        this.loading.root.classList.add("period-loading");
 
         this.metricSectionCardsContainer = new Div();
         this.metricSectionCardsContainer.className = "metric-cards-section";
 
         this.header.body.append(
             this.period,
+            this.loading,
             this.metricSectionCardsContainer,
             this.myDayActionsCard
         );
@@ -111,11 +119,23 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
 
     protected render(): void {
         const period = this.model.headerModel.dateRowModel;
+        const editor = this.loadingModel === this.model && document.activeElement instanceof HTMLTextAreaElement
+            ? document.activeElement : undefined;
+        const editors = () => Array.from(this.metricSectionCardsContainer.root.querySelectorAll("textarea"));
+        const focused = editor ? editors().indexOf(editor) : -1;
+        this.loadingModel = this.model.loading ? this.model : undefined;
         if (this.root.classList.contains("monthly") !== period.monthly)
             this.header.resetContentScroll();
         this.root.classList.toggle("monthly", period.monthly);
         this.period.update(period);
-        this.myDayActionsCard.root.hidden = period.monthly;
+        this.myDayActionsCard.root.hidden = period.monthly || this.model.loading;
+        this.loading.root.hidden = !this.model.loading;
+        if (this.model.loading) {
+            this.loading.update(new CardModel({ content: [new CardHeaderModel({
+                title: period.monthly ? "Loading monthly report…" : "Loading day…",
+                iconClass: ICONS.Loading
+            })] }));
+        }
 
         this.header.update(this.model.headerModel);
 
@@ -138,6 +158,12 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
         this.metricSectionCards.forEach((card, i) => {
             card.update(this.model.metricSectionCardModels[i]);
         });
+
+        if (editor && focused >= 0) {
+            const field = editors()[focused];
+            field?.focus({ preventScroll: true });
+            field?.setSelectionRange(editor.selectionStart, editor.selectionEnd);
+        }
 
         this.myDayActionsCard.update(this.model.myDayActionsModel);
         

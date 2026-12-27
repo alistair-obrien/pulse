@@ -1,4 +1,5 @@
-import type { MonthInput, MonthlyReflection, MonthlyReport, MonthlyStatId } from "../../models/Month";
+import type { BodyReadings, MonthInput, MonthlyReflection, MonthlyReport, MonthlyStatId } from "../../models/Month";
+import { fromDateKey } from "../../utils/DateUtils";
 import { CardHeader, CardHeaderModel } from "./CardHeader";
 import { Component, ComponentModel } from "./Component";
 import { ICONS } from "./ICONS";
@@ -75,6 +76,7 @@ export class MonthReportModel extends ComponentModel<MonthReport> {
     readonly inputs?: MonthlyReflection["inputs"];
     readonly totalSteps?: number;
     readonly healthUnavailable?: boolean;
+    readonly readings?: BodyReadings;
     readonly onEdit?: (key: MonthInput, label: string, unit: string) => void;
 
     constructor(args: {
@@ -82,6 +84,7 @@ export class MonthReportModel extends ComponentModel<MonthReport> {
         inputs?: MonthlyReflection["inputs"];
         totalSteps?: number;
         healthUnavailable?: boolean;
+        readings?: BodyReadings;
         onEdit?: (key: MonthInput, label: string, unit: string) => void;
     }) {
         super();
@@ -89,6 +92,7 @@ export class MonthReportModel extends ComponentModel<MonthReport> {
         this.inputs = args.inputs;
         this.totalSteps = args.totalSteps;
         this.healthUnavailable = args.healthUnavailable;
+        this.readings = args.readings;
         this.onEdit = args.onEdit;
     }
 }
@@ -119,6 +123,18 @@ export class MonthReport extends Component<MonthReportModel> {
                 row.className = "report-row";
                 const label = document.createElement("span");
                 label.textContent = stat.label;
+                if (edit === "height" || edit === "weight" || edit === "bodyFat") {
+                    const reading = this.model.readings?.[edit];
+                    if (reading && !inputs?.[edit]) {
+                        const source = document.createElement("small");
+                        const date = fromDateKey(reading.date).toLocaleDateString("en-GB", {
+                            day: "numeric", month: "short", year: "numeric"
+                        });
+                        source.textContent = entry ? "Health Connect · " + date :
+                            "Last " + formatStat(stat, reading.value) + " · " + date;
+                        label.append(source);
+                    }
+                }
                 const value = document.createElement("strong");
                 value.textContent = entry ? formatStat(stat, entry.value) : "—";
                 const detail = document.createElement("small");

@@ -2,7 +2,7 @@ import { registerPlugin } from "@capacitor/core";
 import type { MonthValues } from "../../models/Month";
 import { MetricTypeIds } from "../../models/MetricRegistry";
 import type { SleepLogData } from "../../models/SleepLogData";
-import { getLocalDayUtcRange, toDateKey, type DateKey } from "../../utils/DateUtils";
+import { getLocalDayUtcRange, periodKey, toDateKey, type DateKey } from "../../utils/DateUtils";
 
 // Services
 import type { DeviceMetricsSyncService } from "../DeviceMetricsSyncService";
@@ -178,6 +178,11 @@ export class HealthConnectSyncService
     private initialized: boolean = false;
     private _isAvailable: boolean = false;
     private syncing = false;
+    private monthOwner?: UserSession["metrics"];
+    private readonly months = new Map<DateKey, {
+        loadedAt: number;
+        request: Promise<Record<DateKey, MonthValues>>;
+    }>();
 
     private readonly userSession: UserSession;
 
@@ -227,6 +232,7 @@ export class HealthConnectSyncService
     }
 
     async configure(): Promise<void> {
+        this.months.clear();
         await HealthConnect.openHealthConnectSettings();
     }
 
@@ -238,7 +244,22 @@ export class HealthConnectSyncService
 
     async readMonth(date: DateKey) {
         if (!this._isAvailable) return {};
-        return HealthConnect.readMonth({ date });
+        if (this.monthOwner !== this.userSession.metrics) {
+            this.months.clear();
+            this.monthOwner = this.userSession.metrics;
+        }
+        // Adjacent reports share a month. Reuse both in-flight and recent reads while browsing.
+        const cached = this.months.get(date);
+        if (cached && Date.now() - cached.loadedAt < 120_000) return cached.request;
+
+        const request = HealthConnect.readMonth({ date });
+        this.months.set(date, { loadedAt: Date.now(), request });
+        try {
+            return await request;
+        } catch (error) {
+            if (this.months.get(date)?.request === request) this.months.delete(date);
+            throw error;
+        }
     }
 
     async sync(date: Date) {
@@ -258,6 +279,7 @@ export class HealthConnectSyncService
 
             const dateRange = getLocalDayUtcRange(date);
             const dateKey = toDateKey(date);
+            this.months.delete(periodKey(date, true));
 
             console.log("SYNC DATE", date.toString());
             console.log(

@@ -25,6 +25,8 @@ export class MonthMoments extends Component<MonthMomentsModel> {
             const button = document.createElement("button");
             const date = fromDateKey(moment.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
             const image = new SnapshotImage();
+            image.image.loading = "lazy";
+            image.image.decoding = "async";
             image.update(new SnapshotImageModel({ imageUrl: moment.imageUrl }));
             const label = document.createElement("span");
             label.textContent = date;

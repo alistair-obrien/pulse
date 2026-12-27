@@ -14,6 +14,8 @@ import androidx.health.connect.client.time.TimeRangeFilter
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -214,16 +216,39 @@ class HealthConnectPlugin : Plugin() {
 
     @PluginMethod
     fun readMonth(call: PluginCall) = launchPluginCall(call) {
+        coroutineScope { loadMonth(LocalDate.parse(call.getString("date")!!)) }
+    }
+
+    private suspend fun CoroutineScope.loadMonth(first: LocalDate): JSObject {
         val client = HealthConnectClient.getOrCreate(context)
         val granted = client.permissionController.getGrantedPermissions()
         fun canRead(type: KClass<out Record>) = HealthPermission.getReadPermission(type) in granted
-        val first = LocalDate.parse(call.getString("date")!!)
         val until = first.plusMonths(1)
         val zone = ZoneId.systemDefault()
         val start = first.atStartOfDay(zone).toInstant()
         val end = until.atStartOfDay(zone).toInstant()
         val days = mutableMapOf<LocalDate, JSObject>()
         fun day(time: Instant) = days.getOrPut(time.atZone(zone).toLocalDate()) { JSObject() }
+
+        // Read only the latest available measurement as of this month, retaining its actual date.
+        suspend fun <T : Record> latest(type: KClass<T>): T? {
+            if (!canRead(type)) return null
+            return client.readRecords(ReadRecordsRequest(
+                type, TimeRangeFilter.before(minOf(end, Instant.now())), ascendingOrder = false, pageSize = 1
+            )).records.firstOrNull()
+        }
+
+        val height = async { latest(HeightRecord::class) }
+        val weight = async { latest(WeightRecord::class) }
+        val bodyFat = async { latest(BodyFatRecord::class) }
+        val workouts = async {
+            if (canRead(ExerciseSessionRecord::class)) readRecords(ExerciseSessionRecord::class, start, end)
+            else emptyList()
+        }
+        val sleep = async {
+            if (canRead(SleepSessionRecord::class)) readRecords(SleepSessionRecord::class, start.minus(1, ChronoUnit.DAYS), end)
+            else emptyList()
+        }
 
         val metrics = mutableSetOf<AggregateMetric<*>>()
         if (canRead(StepsRecord::class)) metrics.add(StepsRecord.COUNT_TOTAL)
@@ -249,27 +274,20 @@ class HealthConnectPlugin : Plugin() {
             }
         }
 
-        if (canRead(HeightRecord::class)) readRecords(HeightRecord::class, start, end)
-            .maxByOrNull { it.time }?.let { day(it.time).put("height", it.height.inMeters * 100) }
-        if (canRead(WeightRecord::class)) readRecords(WeightRecord::class, start, end)
-            .maxByOrNull { it.time }?.let { day(it.time).put("weight", it.weight.inKilograms) }
-        if (canRead(BodyFatRecord::class)) readRecords(BodyFatRecord::class, start, end)
-            .maxByOrNull { it.time }?.let { day(it.time).put("bodyFat", it.percentage.value) }
-        if (canRead(ExerciseSessionRecord::class)) {
-            for (session in readRecords(ExerciseSessionRecord::class, start, end)) {
-                val row = day(session.startTime)
-                row.put("workouts", row.optInt("workouts") + 1)
-            }
+        height.await()?.let { day(it.time).put("height", it.height.inMeters * 100) }
+        weight.await()?.let { day(it.time).put("weight", it.weight.inKilograms) }
+        bodyFat.await()?.let { day(it.time).put("bodyFat", it.percentage.value) }
+        for (session in workouts.await()) {
+            val row = day(session.startTime)
+            row.put("workouts", row.optInt("workouts") + 1)
         }
-        if (canRead(SleepSessionRecord::class)) {
-            for (session in readRecords(SleepSessionRecord::class, start.minus(1, ChronoUnit.DAYS), end)) {
-                if (session.endTime < start || session.endTime >= end) continue
-                val row = day(session.endTime)
-                val seconds = ChronoUnit.SECONDS.between(session.startTime, session.endTime)
-                row.put("sleep", row.optDouble("sleep", 0.0) + seconds / 3600.0)
-            }
+        for (session in sleep.await()) {
+            if (session.endTime < start || session.endTime >= end) continue
+            val row = day(session.endTime)
+            val seconds = ChronoUnit.SECONDS.between(session.startTime, session.endTime)
+            row.put("sleep", row.optDouble("sleep", 0.0) + seconds / 3600.0)
         }
-        JSObject().apply { days.forEach { (date, row) -> put(date.toString(), row) } }
+        return JSObject().apply { days.forEach { (date, row) -> put(date.toString(), row) } }
     }
 
     @PluginMethod
