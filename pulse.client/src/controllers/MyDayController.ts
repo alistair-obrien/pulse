@@ -736,16 +736,28 @@ export class MyDayController {
         }
         await this.refreshIfDate(date);
         if (!dialog.isShowing(progress)) return;
-        if (!result || result.failed.length) {
-            dialog.update(new SettingsDialogModel({
-                title: "Couldn’t sync all device data",
-                state: "error",
-                message: result ? "Couldn’t refresh " + result.failed.join(", ") + ". Previous values may still be shown." :
-                    "Check device health access and try again."
-            }));
+        if (result && !result.failed.length && !result.activity) {
+            dialog.close();
             return;
         }
-        dialog.close();
+        const messages: string[] = [];
+        if (!result) messages.push("Check device health access and try again.");
+        else if (result.failed.length)
+            messages.push("Couldn’t refresh " + result.failed.join(", ") + ". Previous values may still be shown.");
+        if (result?.activity) {
+            const { sessions, hevy, nearbyHevyDates } = result.activity;
+            const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+            const groups = metrics.resolveMetric(toDateKey(date), MetricTypeIds.Activities).length;
+            messages.push(`Health Connect returned ${sessions} ${sessions === 1 ? "session" : "sessions"} for ${day(date)} (${hevy} from Hevy). Pulse has ${groups} activity ${groups === 1 ? "group" : "groups"}.`);
+            if (!hevy && nearbyHevyDates.length)
+                messages.push("Hevy activity found on " + nearbyHevyDates.map(key => day(fromDateKey(key))).join(", ") + ".");
+        }
+        const failed = !result || result.failed.length > 0;
+        dialog.update(new SettingsDialogModel({
+            title: failed ? "Couldn’t sync all device data" : "Device sync complete",
+            state: failed ? "error" : "success",
+            message: messages.join(" ")
+        }));
     }
 
     async syncFromExtAPI(date:Date) {

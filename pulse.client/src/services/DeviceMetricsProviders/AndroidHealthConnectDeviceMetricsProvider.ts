@@ -105,10 +105,12 @@ interface ReadRestingHeartRateResult {
 
 interface ReadActivityOptions {
     date: DateKey;
+    diagnostics: boolean;
 }
 
 interface ReadActivityResult {
     activities: ActivityLogData[];
+    nearbyHevyDates?: DateKey[];
 }
 
 // Java Plugin HealthConnectPlugin.java
@@ -310,13 +312,14 @@ export class HealthConnectSyncService
     private async readDay(date: Date, metrics: UserSession["metrics"]) {
         const dateRange = getLocalDayUtcRange(date);
         const dateKey = toDateKey(date);
+        const diagnostics = import.meta.env.VITE_ENVIRONMENT === "development";
         // A denied or failed read should leave just that metric's cache untouched.
         const [steps, restingHeartRate, sleep, nutrition, activities] = await Promise.allSettled([
             HealthConnect.readSteps(dateRange),
             HealthConnect.readRestingHeartRate(dateRange),
             HealthConnect.readSleep(dateRange),
             HealthConnect.readNutrition({ date: dateKey }),
-            HealthConnect.readActivities({ date: dateKey })
+            HealthConnect.readActivities({ date: dateKey, diagnostics })
         ]);
         if (metrics !== this.userSession.metrics) return;
 
@@ -357,7 +360,16 @@ export class HealthConnectSyncService
         if (sleep.status === "rejected") failed.push("sleep");
         if (nutrition.status === "rejected") failed.push("nutrition");
         if (activities.status === "rejected") failed.push("activities");
-        return { failed };
+        const result: DeviceSyncResult = { failed };
+        if (diagnostics && activities.status === "fulfilled") {
+            const sessions = activities.value.activities;
+            result.activity = {
+                sessions: sessions.length,
+                hevy: sessions.filter(session => session.source === "com.hevy").length,
+                nearbyHevyDates: activities.value.nearbyHevyDates ?? []
+            };
+        }
+        return result;
     }
 
     private aggregateActivities(

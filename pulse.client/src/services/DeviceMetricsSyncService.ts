@@ -3,6 +3,11 @@ import type { DateKey, ReportPeriod } from "../utils/DateUtils";
 
 export interface DeviceSyncResult {
     failed: string[];
+    activity?: {
+        sessions: number;
+        hevy: number;
+        nearbyHevyDates: DateKey[];
+    };
 }
 
 export interface DeviceMetricsSyncService {
