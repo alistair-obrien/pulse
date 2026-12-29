@@ -1,6 +1,8 @@
 package com.pixeldust.pulse.health
 
 import android.content.Intent
+import android.health.connect.HealthConnectException
+import android.os.Build
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -192,6 +194,21 @@ class HealthConnectPlugin : Plugin() {
 //        )
 //    }
 
+    private fun readFailureCode(error: Exception): String {
+        // AndroidX can wrap the platform error in a different exception.
+        for (cause in generateSequence<Throwable>(error) { it.cause }) {
+            if (cause is SecurityException) return "ACCESS_DENIED"
+            if (Build.VERSION.SDK_INT >= 34 && cause is HealthConnectException) {
+                return when (cause.errorCode) {
+                    HealthConnectException.ERROR_SECURITY -> "ACCESS_DENIED"
+                    HealthConnectException.ERROR_RATE_LIMIT_EXCEEDED -> "RATE_LIMITED"
+                    else -> "READ_FAILED"
+                }
+            }
+        }
+        return "READ_FAILED"
+    }
+
     private fun launchPluginCall(
         call: PluginCall,
         block: suspend () -> JSObject
@@ -205,7 +222,7 @@ class HealthConnectPlugin : Plugin() {
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    call.reject(e.message, e)
+                    call.reject("Health Connect read failed", readFailureCode(e))
                 }
             }
         }
@@ -403,8 +420,8 @@ class HealthConnectPlugin : Plugin() {
 
         val date = LocalDate.parse(call.getString("date")!!)
         val client = HealthConnectClient.getOrCreate(context)
-        check(HealthPermission.getReadPermission(ExerciseSessionRecord::class) in
-            client.permissionController.getGrantedPermissions()) { "Exercise access required" }
+        if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) !in
+            client.permissionController.getGrantedPermissions()) throw SecurityException("Exercise access required")
         val records = readWorkoutCandidates(date, date.plusDays(1))
         val nearbyHevyDates = mutableSetOf<LocalDate>()
 
@@ -471,8 +488,8 @@ class HealthConnectPlugin : Plugin() {
     fun readNutrition(call: PluginCall) = launchPluginCall(call) {
         val date = LocalDate.parse(call.getString("date")!!)
         val client = HealthConnectClient.getOrCreate(context)
-        check(HealthPermission.getReadPermission(NutritionRecord::class) in
-            client.permissionController.getGrantedPermissions()) { "Nutrition access required" }
+        if (HealthPermission.getReadPermission(NutritionRecord::class) !in
+            client.permissionController.getGrantedPermissions()) throw SecurityException("Nutrition access required")
 
         val result = client.dailyTotals(
             NUTRITION_METRICS + NutritionRecord.DIETARY_FIBER_TOTAL, date, date.plusDays(1)

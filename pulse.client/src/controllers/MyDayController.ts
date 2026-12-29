@@ -741,9 +741,27 @@ export class MyDayController {
             return;
         }
         const messages: string[] = [];
+        const actions: ActionButtonModel[] = [];
         if (!result) messages.push("Check device health access and try again.");
-        else if (result.failed.length)
-            messages.push("Couldn’t refresh " + result.failed.join(", ") + ". Previous values may still be shown.");
+        else if (result.failed.length) {
+            const denied = result.failed.filter(item => item.reason === "access");
+            if (denied.length) {
+                messages.push("In Health Connect, go to App permissions → Pulse and check read access for " +
+                    denied.map(item => item.name).join(", ") + ".");
+                actions.push(new ActionButtonModel({
+                    labelStr: "Open Health Connect", iconClass: ICONS.SettingsHealth,
+                    onClick: async () => {
+                        dialog.close();
+                        await this.deviceMetricsSyncService?.configure();
+                    }
+                }));
+            }
+            if (result.failed.some(item => item.reason === "limit"))
+                messages.push("Health Connect has paused reads. Wait before trying again.");
+            const other = result.failed.filter(item => item.reason === "unknown");
+            if (other.length) messages.push("Couldn’t refresh " + other.map(item => item.name).join(", ") + ".");
+            messages.push("Previous values may still be shown.");
+        }
         if (result?.activity) {
             const { sessions, hevy, nearbyHevyDates } = result.activity;
             const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
@@ -756,7 +774,7 @@ export class MyDayController {
         dialog.update(new SettingsDialogModel({
             title: failed ? "Couldn’t sync all device data" : "Device sync complete",
             state: failed ? "error" : "success",
-            message: messages.join(" ")
+            message: messages.join(" "), actions
         }));
     }
 

@@ -2,7 +2,7 @@ import type { DayValues } from "../models/PeriodSummary";
 import type { DateKey, ReportPeriod } from "../utils/DateUtils";
 
 export interface DeviceSyncResult {
-    failed: string[];
+    failed: { name: string; reason: "access" | "limit" | "unknown" }[];
     activity?: {
         sessions: number;
         hevy: number;

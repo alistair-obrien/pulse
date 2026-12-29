@@ -354,13 +354,15 @@ export class HealthConnectSyncService
             this.reports.delete(period + periodKey(date, period));
         }
 
-        const failed: string[] = [];
-        if (steps.status === "rejected") failed.push("steps");
-        if (restingHeartRate.status === "rejected") failed.push("resting heart rate");
-        if (sleep.status === "rejected") failed.push("sleep");
-        if (nutrition.status === "rejected") failed.push("nutrition");
-        if (activities.status === "rejected") failed.push("activities");
-        const result: DeviceSyncResult = { failed };
+        const result: DeviceSyncResult = { failed: [] };
+        const reads = { steps, "resting heart rate": restingHeartRate, sleep, nutrition, exercise: activities };
+        for (const [name, read] of Object.entries(reads)) {
+            if (read.status !== "rejected") continue;
+            const code = read.reason?.code;
+            result.failed.push({
+                name, reason: code === "ACCESS_DENIED" ? "access" : code === "RATE_LIMITED" ? "limit" : "unknown"
+            });
+        }
         if (diagnostics && activities.status === "fulfilled") {
             const sessions = activities.value.activities;
             result.activity = {
