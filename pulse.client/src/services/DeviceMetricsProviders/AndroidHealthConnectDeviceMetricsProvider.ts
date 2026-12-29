@@ -53,6 +53,18 @@ function readFailureCode(error: unknown): string {
     return error instanceof TypeError ? "JS_TYPE_ERROR" : "NO_ERROR_CODE";
 }
 
+async function dailyPermissions() {
+    try {
+        return await HealthConnect.hasHealthConnectPermissions();
+    } catch (error) {
+        const code = readFailureCode(error);
+        if (!["RemoteException", "DeadObjectException", "DISCONNECTED", "HC_REMOTE"].includes(code)) throw error;
+        // Allow the service to reconnect before retrying one small request.
+        await new Promise(resolve => window.setTimeout(resolve, 750));
+        return HealthConnect.hasHealthConnectPermissions();
+    }
+}
+
 // >>> Steps <<<
 
 interface ReadStepsOptions {
@@ -184,6 +196,7 @@ export class HealthConnectSyncService
     implements DeviceMetricsSyncService {
 
     private initialization?: Promise<void>;
+    private initializationError?: string;
     private _isAvailable: boolean = false;
     private readonly pendingDays = new Map<DateKey, Promise<DeviceSyncResult | undefined>>();
     private reportOwner?: UserSession["metrics"];
@@ -201,16 +214,17 @@ export class HealthConnectSyncService
     initialize() {
         return this.initialization ??= this.connect().catch(error => {
             this.initialization = undefined;
+            this.initializationError = readFailureCode(error);
             console.error("Health Connect initialization failed", error);
         });
     }
 
     private async connect() {
+        this.initializationError = undefined;
         const response = await HealthConnect.isAvailable();
 
         if (response.available) {
-            const hasPerms =
-                await HealthConnect.hasHealthConnectPermissions();
+            const hasPerms = await dailyPermissions();
 
             if (!hasPerms.has_permissions) {
                 await HealthConnect.requestHealthConnectPermissions();
@@ -281,10 +295,14 @@ export class HealthConnectSyncService
         }
     }
 
-    async sync(date: Date, manual = false) {
+    async sync(date: Date, manual = false): Promise<DeviceSyncResult | undefined> {
         const metrics = this.userSession.metrics;
         const key = toDateKey(date);
-        if (!await this.isAvailable() || metrics !== this.userSession.metrics) return;
+        if (!await this.isAvailable()) {
+            if (this.initializationError) return { failed: [], permissionError: this.initializationError };
+            return;
+        }
+        if (metrics !== this.userSession.metrics) return;
 
         // A return from another app can arrive while an older read is still running.
         const previous = this.pendingDays.get(key) ?? Promise.resolve();
@@ -301,16 +319,27 @@ export class HealthConnectSyncService
         return result;
     }
 
-    private async readDay(date: Date, metrics: UserSession["metrics"], diagnostics: boolean) {
+    private async readDay(date: Date, metrics: UserSession["metrics"], diagnostics: boolean): Promise<DeviceSyncResult | undefined> {
         const dateRange = getLocalDayUtcRange(date);
         const dateKey = toDateKey(date);
+        // On Android 13 and earlier this also establishes the shared service connection.
+        let permissions: HasHealthConnectPermissionsResult;
+        try {
+            permissions = await dailyPermissions();
+        } catch (error) {
+            return { failed: [], permissionError: readFailureCode(error) };
+        }
+        if (metrics !== this.userSession.metrics) return;
+
+        const read = <T>(name: string, request: () => Promise<T>) =>
+            permissions.missingDaily.includes(name) ? Promise.reject({ code: "ACCESS_DENIED" }) : request();
         // A denied or failed read should leave just that metric's cache untouched.
         const [steps, restingHeartRate, sleep, nutrition, activities] = await Promise.allSettled([
-            HealthConnect.readSteps(dateRange),
-            HealthConnect.readRestingHeartRate(dateRange),
-            HealthConnect.readSleep(dateRange),
-            HealthConnect.readNutrition({ date: dateKey }),
-            HealthConnect.readActivities({ date: dateKey, diagnostics })
+            read("steps", () => HealthConnect.readSteps(dateRange)),
+            read("resting heart rate", () => HealthConnect.readRestingHeartRate(dateRange)),
+            read("sleep", () => HealthConnect.readSleep(dateRange)),
+            read("nutrition", () => HealthConnect.readNutrition({ date: dateKey })),
+            read("exercise", () => HealthConnect.readActivities({ date: dateKey, diagnostics }))
         ]);
         if (metrics !== this.userSession.metrics) return;
 
@@ -356,10 +385,7 @@ export class HealthConnectSyncService
                     code === "SYNC_IN_PROGRESS" ? "busy" : "unknown"
             });
         }
-        if (diagnostics && result.failed.length) {
-            result.permissions = await HealthConnect.hasHealthConnectPermissions()
-                .catch(error => ({ error: readFailureCode(error) }));
-        }
+        if (diagnostics && result.failed.length) result.permissions = permissions;
         if (diagnostics && activities.status === "fulfilled") {
             const sessions = activities.value.activities;
             result.activity = {

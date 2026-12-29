@@ -3,7 +3,8 @@ import type { DateKey, ReportPeriod } from "../utils/DateUtils";
 
 export interface DeviceSyncResult {
     failed: { name: string; reason: "access" | "limit" | "busy" | "unknown"; code?: string }[];
-    permissions?: { missingDaily: string[]; androidApi: number } | { error: string };
+    permissions?: { missingDaily: string[]; androidApi: number };
+    permissionError?: string;
     activity?: {
         sessions: number;
         hevy: number;

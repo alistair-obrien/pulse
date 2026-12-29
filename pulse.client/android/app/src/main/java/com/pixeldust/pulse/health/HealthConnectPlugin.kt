@@ -3,6 +3,7 @@ package com.pixeldust.pulse.health
 import android.content.Intent
 import android.health.connect.HealthConnectException
 import android.os.Build
+import android.os.RemoteException
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -216,6 +217,16 @@ class HealthConnectPlugin : Plugin() {
                 }
             }
             if (cause is SecurityException) return "ACCESS_DENIED"
+            // The standalone Health Connect app also uses RemoteException for service errors.
+            if (cause is RemoteException) {
+                val message = cause.message.orEmpty()
+                if (message.contains("rate limit exceeded", ignoreCase = true) ||
+                    message.contains("quota exceeded", ignoreCase = true)) return "RATE_LIMITED"
+                when (message) {
+                    "Binding to service failed", "Null binding" -> return "BIND_FAILED"
+                    "Binder died", "Binding died" -> return "DISCONNECTED"
+                }
+            }
         }
         // Exception messages can contain record contents. Only return the class name.
         return root.javaClass.simpleName.ifBlank { "READ_FAILED" }
@@ -433,9 +444,6 @@ class HealthConnectPlugin : Plugin() {
     fun readActivities(call: PluginCall) = launchPluginCall(call) {
 
         val date = LocalDate.parse(call.getString("date")!!)
-        val client = HealthConnectClient.getOrCreate(context)
-        if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) !in
-            client.permissionController.getGrantedPermissions()) throw SecurityException("Exercise access required")
         val records = readWorkoutCandidates(date, date.plusDays(1))
         val nearbyHevyDates = mutableSetOf<LocalDate>()
 
@@ -502,9 +510,6 @@ class HealthConnectPlugin : Plugin() {
     fun readNutrition(call: PluginCall) = launchPluginCall(call) {
         val date = LocalDate.parse(call.getString("date")!!)
         val client = HealthConnectClient.getOrCreate(context)
-        if (HealthPermission.getReadPermission(NutritionRecord::class) !in
-            client.permissionController.getGrantedPermissions()) throw SecurityException("Nutrition access required")
-
         val result = client.dailyTotals(
             NUTRITION_METRICS + NutritionRecord.DIETARY_FIBER_TOTAL, date, date.plusDays(1)
         ).firstOrNull()?.result

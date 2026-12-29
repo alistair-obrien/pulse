@@ -460,7 +460,7 @@ export class MyDayController {
             })
         );
 
-        if (this.deviceMetricsSyncService?.isAvailable()) {
+        if (this.deviceMetricsSyncService) {
             actionsRowModel.content.push(
                 new ActionButtonModel({
                     iconClass: ICONS.DeviceSync,
@@ -736,6 +736,33 @@ export class MyDayController {
         }
         await this.refreshIfDate(date);
         if (!dialog.isShowing(progress)) return;
+        const openHealthConnect = () => new ActionButtonModel({
+            labelStr: "Open Health Connect", iconClass: ICONS.SettingsHealth,
+            onClick: async () => {
+                dialog.close();
+                try {
+                    await this.deviceMetricsSyncService?.configure();
+                } catch {
+                    dialog.update(new SettingsDialogModel({
+                        title: "Couldn’t open Health Connect", state: "error",
+                        message: "Open Health Connect from Android settings and try again."
+                    }));
+                }
+            }
+        });
+        if (result?.permissionError) {
+            const limited = result.permissionError === "RATE_LIMITED";
+            const details = import.meta.env.VITE_ENVIRONMENT === "development" ? ` (${result.permissionError})` : "";
+            dialog.update(new SettingsDialogModel({
+                title: limited ? "Health Connect has paused reads" : "Couldn’t reach Health Connect",
+                state: "error",
+                message: (limited ? "Wait before syncing again." :
+                    "Open Health Connect, then return to Pulse and try again.") +
+                    " Your saved readings haven’t changed." + details,
+                actions: limited ? [] : [openHealthConnect()]
+            }));
+            return;
+        }
         if (result && !result.failed.length && !result.activity) {
             dialog.close();
             return;
@@ -746,26 +773,18 @@ export class MyDayController {
         if (!result) messages.push("Check device health access and try again.");
         else if (result.failed.length) {
             const permissions = result.permissions;
-            const denied = permissions && "missingDaily" in permissions ? permissions.missingDaily :
-                result.failed.filter(item => item.reason === "access").map(item => item.name);
+            const denied = result.failed.filter(item => item.reason === "access").map(item => item.name);
             if (denied.length) {
                 messages.push("In Health Connect, go to App permissions → Pulse and check read access for " +
                     denied.join(", ") + ".");
-                actions.push(new ActionButtonModel({
-                    labelStr: "Open Health Connect", iconClass: ICONS.SettingsHealth,
-                    onClick: async () => {
-                        dialog.close();
-                        await this.deviceMetricsSyncService?.configure();
-                    }
-                }));
+                actions.push(openHealthConnect());
             }
             if (result.failed.some(item => item.reason === "limit"))
                 messages.push("Health Connect has paused reads. Wait before trying again.");
             if (result.failed.some(item => item.reason === "busy"))
                 messages.push("Health Connect is syncing. Try again when it finishes.");
             if (permissions) {
-                if ("error" in permissions) messages.push(`Permission check failed (${permissions.error}).`);
-                else messages.push(`${day(date)} · Android API ${permissions.androidApi} · ${5 - denied.length}/5 read permissions enabled.`);
+                messages.push(`${day(date)} · Android API ${permissions.androidApi} · ${5 - permissions.missingDaily.length}/5 read permissions enabled.`);
                 const codes = new Set(result.failed.map(item => item.code));
                 for (const code of codes) {
                     const names = result.failed.filter(item => item.code === code).map(item => item.name);
