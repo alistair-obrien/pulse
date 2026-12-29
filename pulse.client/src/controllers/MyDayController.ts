@@ -678,11 +678,19 @@ export class MyDayController {
 
         // An in-flight daily sync must not replace the selected report.
         const loadId = this.loadId;
-        void Promise.allSettled([
-            this.syncFromCloud(date), this.syncFromDevice(date), this.syncFromExtAPI(date)
-        ]).then(() => {
-            if (this.loadId === loadId) void this.refreshIfDate(date);
+        const metrics = this.userSession.metrics;
+        void Promise.allSettled([this.syncFromDevice(date), this.syncFromExtAPI(date)]).then(async () => {
+            // Wait for this visit's readings before uploading the device cache.
+            if (metrics !== this.userSession.metrics || this.loadId !== loadId) return;
+            await this.syncFromCloud(date);
+            if (this.loadId === loadId && metrics === this.userSession.metrics) await this.refreshIfDate(date);
         });
+    }
+
+    async reload() {
+        if (!this.deviceMetricsSyncService) return this.refresh();
+        const { date, period } = this.model.headerModel.dateRowModel;
+        await this.loadDate(date, period);
     }
 
     private async refreshIfDate(date: Date, period: Period = "day") {
@@ -713,10 +721,7 @@ export class MyDayController {
     }
 
     async syncFromDevice(date:Date) {
-        if (this.deviceMetricsSyncService?.isAvailable()) { 
-            await this.deviceMetricsSyncService.sync(date);
-        }
-        
+        await this.deviceMetricsSyncService?.sync(date);
     }
 
     async syncFromExtAPI(date:Date) {

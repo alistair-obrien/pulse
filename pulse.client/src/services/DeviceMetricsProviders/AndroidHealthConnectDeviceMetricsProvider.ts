@@ -117,7 +117,7 @@ interface ReadActivityResult {
 export const HealthConnect =
     registerPlugin<HealthConnectPlugin>("HealthConnect");
 
-type HealthConnectData = {
+type HealthConnectData = Partial<{
     steps: Awaited<ReturnType<typeof HealthConnect.readSteps>>;
     restingHeartRate: Awaited<
         ReturnType<typeof HealthConnect.readRestingHeartRate>
@@ -125,22 +125,22 @@ type HealthConnectData = {
     sleep: Awaited<ReturnType<typeof HealthConnect.readSleep>>;
     nutrition: Awaited<ReturnType<typeof HealthConnect.readNutrition>>;
     activities: ActivityLogData[];
-};
+}>;
 
 const IMPORTERS = [
     {
         metric: MetricTypeIds.Steps,
-        value: (hc: HealthConnectData) => hc.steps.totalSteps
+        value: (hc: HealthConnectData) => hc.steps?.totalSteps
     },
     {
         metric: MetricTypeIds.RestingHeartRate,
         value: (hc: HealthConnectData) =>
-            hc.restingHeartRate.averageRestingHeartRate
+            hc.restingHeartRate?.averageRestingHeartRate
     },
     {
         metric: MetricTypeIds.Sleep,
-        value: (hc: HealthConnectData): SleepLogData[] =>
-            hc.sleep.sessions.map(session => ({
+        value: (hc: HealthConnectData): SleepLogData[] | undefined =>
+            hc.sleep?.sessions.map(session => ({
                 sleepHours:
                     (new Date(session.endTime).getTime() -
                         new Date(session.startTime).getTime()) /
@@ -150,20 +150,20 @@ const IMPORTERS = [
     },
     {
         metric: MetricTypeIds.Nutrition_Calories,
-        value: (hc: HealthConnectData) => hc.nutrition.totalCalories
+        value: (hc: HealthConnectData) => hc.nutrition?.totalCalories
     },
     {
         metric: MetricTypeIds.Nutrition_Protein,
-        value: (hc: HealthConnectData) => hc.nutrition.totalProtein
+        value: (hc: HealthConnectData) => hc.nutrition?.totalProtein
     },
     {
         metric: MetricTypeIds.Nutrition_Carbs,
         value: (hc: HealthConnectData) =>
-            hc.nutrition.totalCarbohydrates
+            hc.nutrition?.totalCarbohydrates
     },
     {
         metric: MetricTypeIds.Nutrition_Fat,
-        value: (hc: HealthConnectData) => hc.nutrition.totalFats
+        value: (hc: HealthConnectData) => hc.nutrition?.totalFats
     },
     // TODO: Aggregate them. ie all walking should be under one activity
     {
@@ -175,9 +175,9 @@ const IMPORTERS = [
 export class HealthConnectSyncService
     implements DeviceMetricsSyncService {
 
-    private initialized: boolean = false;
+    private initialization?: Promise<void>;
     private _isAvailable: boolean = false;
-    private syncing = false;
+    private readonly pendingDays = new Map<DateKey, Promise<void>>();
     private reportOwner?: UserSession["metrics"];
     private readonly reports = new Map<string, {
         loadedAt: number;
@@ -190,10 +190,14 @@ export class HealthConnectSyncService
         this.userSession = userSession;
     }
 
-    async initialize() {
-        if (this.initialized)
-            return;
+    initialize() {
+        return this.initialization ??= this.connect().catch(error => {
+            this.initialization = undefined;
+            console.error("Health Connect initialization failed", error);
+        });
+    }
 
+    private async connect() {
         const response = await HealthConnect.isAvailable();
 
         if (response.available) {
@@ -208,8 +212,6 @@ export class HealthConnectSyncService
 
             this._isAvailable = true;
         }
-
-        this.initialized = true;
     }
 
     private async openPermissions() {
@@ -227,7 +229,7 @@ export class HealthConnectSyncService
     }
 
     async isAvailable(): Promise<boolean> {
-        await this.ensureInitialized();
+        await this.initialize();
         return this._isAvailable;
     }
 
@@ -236,10 +238,8 @@ export class HealthConnectSyncService
         await HealthConnect.openHealthConnectSettings();
     }
 
-    async ensureInitialized() {
-        if (!this.initialized) {
-            await this.initialize();
-        }
+    invalidateReports() {
+        this.reports.clear();
     }
 
     async backfill(year: number) {
@@ -267,7 +267,7 @@ export class HealthConnectSyncService
     }
 
     async readReport(date: DateKey, period: ReportPeriod) {
-        if (!this._isAvailable) return {};
+        if (!await this.isAvailable()) return {};
         if (this.reportOwner !== this.userSession.metrics) {
             this.reports.clear();
             this.reportOwner = this.userSession.metrics;
@@ -288,76 +288,59 @@ export class HealthConnectSyncService
     }
 
     async sync(date: Date) {
+        const metrics = this.userSession.metrics;
+        const key = toDateKey(date);
+        if (!await this.isAvailable() || metrics !== this.userSession.metrics) return;
 
-        if (this.syncing) {
-            console.log("Health Sync not already syncing.");
-            return;
-        }
-
-        if (!this._isAvailable) {
-            console.log("Health Sync not available on this device.");
-            return;
-        }
-
-        try {
-            this.syncing = true;
-
-            const dateRange = getLocalDayUtcRange(date);
-            const dateKey = toDateKey(date);
-            for (const period of ["month", "quarter", "year"] as const) {
-                this.reports.delete(period + periodKey(date, period));
-            }
-
-            console.log("SYNC DATE", date.toString());
-            console.log(
-                "START UTC",
-                JSON.stringify(dateRange.startUtc)
-            );
-            console.log(
-                "END UTC",
-                JSON.stringify(dateRange.endUtc)
-            );
-
-            const [
-                steps,
-                restingHeartRate,
-                sleep,
-                nutrition,
-                activities
-            ] = await Promise.all([
-                HealthConnect.readSteps(dateRange),
-                HealthConnect.readRestingHeartRate(dateRange),
-                HealthConnect.readSleep(dateRange),
-                HealthConnect.readNutrition(dateRange),
-                HealthConnect.readActivities(dateRange)
-            ]);
-
-            const healthData: HealthConnectData = {
-                steps,
-                restingHeartRate,
-                sleep,
-                nutrition,
-                activities: this.aggregateActivities(activities.activities)
-            };
-
-            console.log(JSON.stringify(healthData));
-
-            for (const { metric, value } of IMPORTERS) {
-                this.userSession.metrics.setDeviceMetric(
-                    dateKey,
-                    metric,
-                    value(healthData)
-                );
-            }
-        }
-        catch (e) {
-            console.error("Device sync failed", e);
-        }
-        finally {
-            this.syncing = false;
-        }
+        // A return from another app can arrive while an older read is still running.
+        const previous = this.pendingDays.get(key) ?? Promise.resolve();
+        const request = previous.then(async () => {
+            if (metrics !== this.userSession.metrics) return;
+            await this.readDay(date, metrics);
+        }).catch(error => console.error("Device sync failed", error));
+        this.pendingDays.set(key, request);
+        await request;
+        if (this.pendingDays.get(key) === request) this.pendingDays.delete(key);
     }
 
+    private async readDay(date: Date, metrics: UserSession["metrics"]) {
+        const dateRange = getLocalDayUtcRange(date);
+        const dateKey = toDateKey(date);
+        // A denied or failed read should leave just that metric's cache untouched.
+        const [steps, restingHeartRate, sleep, nutrition, activities] = await Promise.allSettled([
+            HealthConnect.readSteps(dateRange),
+            HealthConnect.readRestingHeartRate(dateRange),
+            HealthConnect.readSleep(dateRange),
+            HealthConnect.readNutrition(dateRange),
+            HealthConnect.readActivities(dateRange)
+        ]);
+        if (metrics !== this.userSession.metrics) return;
+
+        const healthData: HealthConnectData = {
+            steps: steps.status === "fulfilled" ? steps.value : undefined,
+            restingHeartRate: restingHeartRate.status === "fulfilled" ? restingHeartRate.value : undefined,
+            sleep: sleep.status === "fulfilled" ? sleep.value : undefined,
+            nutrition: nutrition.status === "fulfilled" ? nutrition.value : undefined,
+            activities: activities.status === "fulfilled" ? this.aggregateActivities(activities.value.activities) : undefined
+        };
+        for (const { metric, value } of IMPORTERS) {
+            const data = value(healthData);
+            if (data !== undefined) metrics.setDeviceMetric(dateKey, metric, data);
+        }
+        // Moving the last meal leaves no report bucket to replace today's backfill.
+        // Keep the fresh daily totals as the fallback even after midnight.
+        if (healthData.nutrition && dateKey === toDateKey(new Date())) {
+            const year = periodKey(date, "year");
+            const history = metrics.resolveMetric(year, "DeviceHistory");
+            if (history[dateKey]?.calories != null) {
+                const { calories, protein, carbs, fat, ...other } = history[dateKey];
+                metrics.setDeviceMetric(year, "DeviceHistory", { ...history, [dateKey]: other });
+            }
+        }
+        for (const period of ["month", "quarter", "year"] as const) {
+            this.reports.delete(period + periodKey(date, period));
+        }
+    }
 
     private aggregateActivities(
         activities: ActivityLogData[]

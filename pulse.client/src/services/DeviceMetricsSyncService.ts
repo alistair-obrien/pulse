@@ -5,7 +5,8 @@ export interface DeviceMetricsSyncService {
     
     initialize(): void;
     isAvailable(): Promise<boolean>;
-    sync(date: Date): void;
+    sync(date: Date): Promise<void>;
+    invalidateReports?(): void;
     backfill?(year: number): Promise<{ days: number; history: boolean }>;
     readReport?(date: DateKey, period: ReportPeriod): Promise<Record<DateKey, DayValues>>;
     configure(): void;

@@ -3,6 +3,7 @@ import './styles/colors.css';
 import './styles/main.css'
 
 import type { PulseAppConfig } from "../PulseAppConfig";
+import { App } from '@capacitor/app';
 import { Keyboard } from '@capacitor/keyboard';
 
 // Screens
@@ -169,7 +170,7 @@ export class PulseApp {
                         const { date, period } = journey.model.dateRowModel;
                         void this.myDayController.loadDate(date, period);
                     } else {
-                        void this.myDayController.refresh();
+                        void this.myDayController.reload();
                     }
                     this.changeScreen(this.myDayController.screen);
                 }
@@ -186,6 +187,14 @@ export class PulseApp {
         footer.appendButton(meButton);
 
         app.append(footer.root);
+
+        if (appConfig.platform === "android") {
+            void App.addListener("resume", () => {
+                deviceMetricsSyncService?.invalidateReports?.();
+                if (this.myDayController.screen.root.classList.contains("active"))
+                    void this.myDayController.reload();
+            });
+        }
 
         this.version_tag = new VersionTag(appConfig);
         app.append(this.version_tag.root);
