@@ -718,8 +718,8 @@ export class MyDayController {
         }
     }
 
-    async syncFromDevice(date: Date) {
-        return this.deviceMetricsSyncService?.sync(date);
+    async syncFromDevice(date: Date, manual = false) {
+        return this.deviceMetricsSyncService?.sync(date, manual);
     }
 
     private async manualDeviceSync(date: Date) {
@@ -729,7 +729,7 @@ export class MyDayController {
             title: "Syncing device data…", state: "busy", dismissLabel: "Hide"
         });
         dialog.update(progress);
-        const result = await this.syncFromDevice(date).catch(() => undefined);
+        const result = await this.syncFromDevice(date, true).catch(() => undefined);
         if (metrics !== this.userSession.metrics) {
             if (dialog.isShowing(progress)) dialog.close();
             return;
@@ -742,12 +742,15 @@ export class MyDayController {
         }
         const messages: string[] = [];
         const actions: ActionButtonModel[] = [];
+        const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
         if (!result) messages.push("Check device health access and try again.");
         else if (result.failed.length) {
-            const denied = result.failed.filter(item => item.reason === "access");
+            const permissions = result.permissions;
+            const denied = permissions && "missingDaily" in permissions ? permissions.missingDaily :
+                result.failed.filter(item => item.reason === "access").map(item => item.name);
             if (denied.length) {
                 messages.push("In Health Connect, go to App permissions → Pulse and check read access for " +
-                    denied.map(item => item.name).join(", ") + ".");
+                    denied.join(", ") + ".");
                 actions.push(new ActionButtonModel({
                     labelStr: "Open Health Connect", iconClass: ICONS.SettingsHealth,
                     onClick: async () => {
@@ -758,13 +761,24 @@ export class MyDayController {
             }
             if (result.failed.some(item => item.reason === "limit"))
                 messages.push("Health Connect has paused reads. Wait before trying again.");
-            const other = result.failed.filter(item => item.reason === "unknown");
-            if (other.length) messages.push("Couldn’t refresh " + other.map(item => item.name).join(", ") + ".");
+            if (result.failed.some(item => item.reason === "busy"))
+                messages.push("Health Connect is syncing. Try again when it finishes.");
+            if (permissions) {
+                if ("error" in permissions) messages.push(`Permission check failed (${permissions.error}).`);
+                else messages.push(`${day(date)} · Android API ${permissions.androidApi} · ${5 - denied.length}/5 read permissions enabled.`);
+                const codes = new Set(result.failed.map(item => item.code));
+                for (const code of codes) {
+                    const names = result.failed.filter(item => item.code === code).map(item => item.name);
+                    messages.push(`${code} (${names.length === 5 ? "all five reads" : names.join(", ")}).`);
+                }
+            } else {
+                const other = result.failed.filter(item => item.reason === "unknown");
+                if (other.length) messages.push("Couldn’t refresh " + other.map(item => item.name).join(", ") + ".");
+            }
             messages.push("Previous values may still be shown.");
         }
         if (result?.activity) {
             const { sessions, hevy, nearbyHevyDates } = result.activity;
-            const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
             const groups = metrics.resolveMetric(toDateKey(date), MetricTypeIds.Activities).length;
             messages.push(`Health Connect returned ${sessions} ${sessions === 1 ? "session" : "sessions"} for ${day(date)} (${hevy} from Hevy). Pulse has ${groups} activity ${groups === 1 ? "group" : "groups"}.`);
             if (!hevy && nearbyHevyDates.length)

@@ -43,6 +43,14 @@ interface AvailabilityResult {
 
 interface HasHealthConnectPermissionsResult {
     has_permissions: boolean;
+    missingDaily: string[];
+    androidApi: number;
+}
+
+function readFailureCode(error: unknown): string {
+    const code = (error as { code?: unknown } | null)?.code;
+    if (typeof code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(code)) return code;
+    return error instanceof TypeError ? "JS_TYPE_ERROR" : "NO_ERROR_CODE";
 }
 
 // >>> Steps <<<
@@ -204,28 +212,12 @@ export class HealthConnectSyncService
             const hasPerms =
                 await HealthConnect.hasHealthConnectPermissions();
 
-            console.log(JSON.stringify(hasPerms));
-
             if (!hasPerms.has_permissions) {
-                await this.openPermissions();
+                await HealthConnect.requestHealthConnectPermissions();
             }
 
             this._isAvailable = true;
         }
-    }
-
-    private async openPermissions() {
-        console.log("Requesting permissions...");
-
-        const result =
-            await HealthConnect.requestHealthConnectPermissions();
-
-        console.log(JSON.stringify(result));
-
-        const after =
-            await HealthConnect.hasHealthConnectPermissions();
-
-        console.log(JSON.stringify(after));
     }
 
     async isAvailable(): Promise<boolean> {
@@ -289,7 +281,7 @@ export class HealthConnectSyncService
         }
     }
 
-    async sync(date: Date) {
+    async sync(date: Date, manual = false) {
         const metrics = this.userSession.metrics;
         const key = toDateKey(date);
         if (!await this.isAvailable() || metrics !== this.userSession.metrics) return;
@@ -298,7 +290,7 @@ export class HealthConnectSyncService
         const previous = this.pendingDays.get(key) ?? Promise.resolve();
         const request = previous.then(() => {
             if (metrics !== this.userSession.metrics) return;
-            return this.readDay(date, metrics);
+            return this.readDay(date, metrics, manual && import.meta.env.VITE_ENVIRONMENT === "development");
         }).catch(error => {
             console.error("Device sync failed", error);
             return undefined;
@@ -309,10 +301,9 @@ export class HealthConnectSyncService
         return result;
     }
 
-    private async readDay(date: Date, metrics: UserSession["metrics"]) {
+    private async readDay(date: Date, metrics: UserSession["metrics"], diagnostics: boolean) {
         const dateRange = getLocalDayUtcRange(date);
         const dateKey = toDateKey(date);
-        const diagnostics = import.meta.env.VITE_ENVIRONMENT === "development";
         // A denied or failed read should leave just that metric's cache untouched.
         const [steps, restingHeartRate, sleep, nutrition, activities] = await Promise.allSettled([
             HealthConnect.readSteps(dateRange),
@@ -358,10 +349,16 @@ export class HealthConnectSyncService
         const reads = { steps, "resting heart rate": restingHeartRate, sleep, nutrition, exercise: activities };
         for (const [name, read] of Object.entries(reads)) {
             if (read.status !== "rejected") continue;
-            const code = read.reason?.code;
+            const code = readFailureCode(read.reason);
             result.failed.push({
-                name, reason: code === "ACCESS_DENIED" ? "access" : code === "RATE_LIMITED" ? "limit" : "unknown"
+                name, code: diagnostics ? code : undefined,
+                reason: code === "ACCESS_DENIED" ? "access" : code === "RATE_LIMITED" ? "limit" :
+                    code === "SYNC_IN_PROGRESS" ? "busy" : "unknown"
             });
+        }
+        if (diagnostics && result.failed.length) {
+            result.permissions = await HealthConnect.hasHealthConnectPermissions()
+                .catch(error => ({ error: readFailureCode(error) }));
         }
         if (diagnostics && activities.status === "fulfilled") {
             const sessions = activities.value.activities;

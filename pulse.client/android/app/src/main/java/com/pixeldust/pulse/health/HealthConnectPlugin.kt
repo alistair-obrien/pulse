@@ -59,17 +59,20 @@ class HealthConnectPlugin : Plugin() {
             NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL, NutritionRecord.TOTAL_FAT_TOTAL
         )
 
-        private val PERMISSIONS = setOf(
-            HealthPermission.getReadPermission(StepsRecord::class),
-            HealthPermission.getReadPermission(NutritionRecord::class),
-            HealthPermission.getReadPermission(SleepSessionRecord::class),
-            HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+        private val DAILY_PERMISSIONS = mapOf(
+            "steps" to HealthPermission.getReadPermission(StepsRecord::class),
+            "nutrition" to HealthPermission.getReadPermission(NutritionRecord::class),
+            "sleep" to HealthPermission.getReadPermission(SleepSessionRecord::class),
+            "resting heart rate" to HealthPermission.getReadPermission(RestingHeartRateRecord::class),
+            "exercise" to HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        )
+
+        private val PERMISSIONS = DAILY_PERMISSIONS.values.toSet() + setOf(
             HealthPermission.getReadPermission(WeightRecord::class),
             HealthPermission.getReadPermission(HeightRecord::class),
             HealthPermission.getReadPermission(DistanceRecord::class),
-            HealthPermission.getReadPermission(BodyFatRecord::class),
-            HealthPermission.getReadPermission(ExerciseSessionRecord::class)
-            )
+            HealthPermission.getReadPermission(BodyFatRecord::class)
+        )
     }
 
     override fun load() {
@@ -196,17 +199,26 @@ class HealthConnectPlugin : Plugin() {
 
     private fun readFailureCode(error: Exception): String {
         // AndroidX can wrap the platform error in a different exception.
+        var root: Throwable = error
         for (cause in generateSequence<Throwable>(error) { it.cause }) {
-            if (cause is SecurityException) return "ACCESS_DENIED"
+            root = cause
             if (Build.VERSION.SDK_INT >= 34 && cause is HealthConnectException) {
                 return when (cause.errorCode) {
                     HealthConnectException.ERROR_SECURITY -> "ACCESS_DENIED"
                     HealthConnectException.ERROR_RATE_LIMIT_EXCEEDED -> "RATE_LIMITED"
-                    else -> "READ_FAILED"
+                    HealthConnectException.ERROR_DATA_SYNC_IN_PROGRESS -> "SYNC_IN_PROGRESS"
+                    HealthConnectException.ERROR_INTERNAL -> "HC_INTERNAL"
+                    HealthConnectException.ERROR_INVALID_ARGUMENT -> "HC_INVALID_ARGUMENT"
+                    HealthConnectException.ERROR_IO -> "HC_IO"
+                    HealthConnectException.ERROR_REMOTE -> "HC_REMOTE"
+                    HealthConnectException.ERROR_UNSUPPORTED_OPERATION -> "HC_UNSUPPORTED"
+                    else -> "HC_${cause.errorCode}"
                 }
             }
+            if (cause is SecurityException) return "ACCESS_DENIED"
         }
-        return "READ_FAILED"
+        // Exception messages can contain record contents. Only return the class name.
+        return root.javaClass.simpleName.ifBlank { "READ_FAILED" }
     }
 
     private fun launchPluginCall(
@@ -245,13 +257,15 @@ class HealthConnectPlugin : Plugin() {
 
                 val ret = JSObject()
                 ret.put("has_permissions", granted.containsAll(PERMISSIONS))
+                ret.put("missingDaily", JSArray(DAILY_PERMISSIONS.filterValues { it !in granted }.keys.toList()))
+                ret.put("androidApi", Build.VERSION.SDK_INT)
 
                 withContext(Dispatchers.Main) {
                     call.resolve(ret)
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    call.reject(e.message, e)
+                    call.reject("Health Connect permission check failed", readFailureCode(e))
                 }
             }
         }
@@ -509,28 +523,11 @@ class HealthConnectPlugin : Plugin() {
 
         val (start, end) = call.getTimeRange()
 
-        android.util.Log.d(
-            "HealthConnect",
-            "RHR READ: start=$start end=$end"
-        )
-
         val records = readRecords(
             RestingHeartRateRecord::class,
             start,
             end
         )
-
-        android.util.Log.d(
-            "HealthConnect",
-            "RHR RECORD COUNT: ${records.size}"
-        )
-
-        for (record in records) {
-            android.util.Log.d(
-                "HealthConnect",
-                "RHR RECORD: ${record.beatsPerMinute} bpm @ ${record.time}"
-            )
-        }
 
         val restingHeartRateAverage =
             if (records.isEmpty()) {
@@ -538,11 +535,6 @@ class HealthConnectPlugin : Plugin() {
             } else {
                 records.sumOf { it.beatsPerMinute.toDouble() } / records.size
             }
-
-        android.util.Log.d(
-            "HealthConnect",
-            "RHR AVERAGE: $restingHeartRateAverage"
-        )
 
         JSObject().apply {
             put("averageRestingHeartRate", restingHeartRateAverage)
