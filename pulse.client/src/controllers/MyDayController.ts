@@ -135,6 +135,25 @@ export class MyDayController {
         // >>> My Day Model Init <<<
         const newDate = date;
         const newDateKey = periodKey(newDate, period);
+        try {
+            await metrics.load(newDateKey, period);
+        } catch {
+            if (loadId === this.loadId && metrics === this.userSession.metrics) {
+                this.screen.dialog.update(new SettingsDialogModel({
+                    title: "Couldn’t open saved entries", state: "error",
+                    message: "Pulse couldn’t read local storage. Keep your app data intact and try again.",
+                    actions: [new ActionButtonModel({
+                        labelStr: "Try again", iconClass: ICONS.DeviceSync,
+                        onClick: () => {
+                            this.screen.dialog.close();
+                            void this.loadDate(date, period);
+                        }
+                    })]
+                }));
+            }
+            return false;
+        }
+        if (loadId !== this.loadId || metrics !== this.userSession.metrics) return false;
 
         const today = new Date();
         const minDate = new Date(1970, 0, 1);
@@ -362,6 +381,20 @@ export class MyDayController {
         snapshotsCardModel.content.push(new CardHeaderModel({ title: "Snapshots", iconClass: ICONS.Snapshots }));
         this.model.metricSectionCardModels.push(snapshotsCardModel);
         
+        const saveSnapshots = async (photos: { imageUrl: string }[]) => {
+            if (metrics !== this.userSession.metrics) return;
+            try {
+                await metrics.setDeviceMetric(newDateKey, "Snapshots", photos);
+            } catch {
+                this.screen.dialog.update(new SettingsDialogModel({
+                    title: "Couldn’t save snapshots", state: "error",
+                    message: "Your previous photos are unchanged. Check available device storage and try again."
+                }));
+                return;
+            }
+            await this.refreshIfDate(newDate);
+        };
+
         if (snapshots.length > 0) {
 
             const snapshotModels = snapshots.map(
@@ -377,43 +410,19 @@ export class MyDayController {
                                         label: "Delete Image",
                                         iconClass: ICONS.Delete,
                                         onClick: async () => {
-                                            const snapshots =
-                                                this.userSession.metrics.resolveMetric(
-                                                    newDateKey,
-                                                    MetricTypeIds.Snapshots
-                                                );
-
-                                            snapshots.splice(index, 1);
-
-                                            this.userSession.metrics.setDeviceMetric(
-                                                newDateKey,
-                                                MetricTypeIds.Snapshots,
-                                                snapshots
-                                            );
-
-                                            await this.refresh();
+                                            const photos = [...metrics.resolveMetric(newDateKey, "Snapshots")];
+                                            photos.splice(index, 1);
+                                            await saveSnapshots(photos);
                                         }
                                     },
                                     {
                                         label: "Set as Main",
                                         iconClass: ICONS.LikeFilled,
                                         onClick: async () => {
-                                            const snapshots =
-                                                this.userSession.metrics.resolveMetric(
-                                                    newDateKey,
-                                                    MetricTypeIds.Snapshots
-                                                );
-
-                                            const [snapshot] = snapshots.splice(index, 1);
-                                            snapshots.unshift(snapshot);
-
-                                            this.userSession.metrics.setDeviceMetric(
-                                                newDateKey,
-                                                MetricTypeIds.Snapshots,
-                                                snapshots
-                                            );
-
-                                            await this.refresh();
+                                            const photos = [...metrics.resolveMetric(newDateKey, "Snapshots")];
+                                            const [photo] = photos.splice(index, 1);
+                                            photos.unshift(photo);
+                                            await saveSnapshots(photos);
                                         }
                                     },
                                     
@@ -441,8 +450,7 @@ export class MyDayController {
                     return;
 
                 const current = metrics.resolveMetric(newDateKey, "Snapshots");
-                metrics.setDeviceMetric(newDateKey, "Snapshots", [...current, { imageUrl: image }]);
-                await this.refresh();
+                await saveSnapshots([...current, { imageUrl: image }]);
             }
         }));
 

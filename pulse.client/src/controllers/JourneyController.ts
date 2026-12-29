@@ -311,6 +311,9 @@ export class JourneyController {
     private async getAllJourneySteps(date: Date, period: Period) {
         const dateKey = periodKey(date, period);
         if (!this.authService.isLoggedIn()) {
+            const repository = this.userSession.metrics;
+            await repository.load(dateKey);
+            if (repository !== this.userSession.metrics) return [];
             const user = this.userSession.userData.getUserData();
             const metrics = period !== "day" ? {
                 Reflection: reflectionText(this.userSession.metrics.resolveMetric(dateKey, periods[period].reflection))

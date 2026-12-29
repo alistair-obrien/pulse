@@ -1,6 +1,7 @@
 import { registerPlugin } from "@capacitor/core";
 import type { DayValues } from "../../models/PeriodSummary";
 import { MetricTypeIds } from "../../models/MetricRegistry";
+import type { MetricReading } from "../../repositories/MetricsRepository/MetricCache";
 import type { SleepLogData } from "../../models/SleepLogData";
 import { getLocalDayUtcRange, periodKey, periods, toDateKey, type DateKey, type ReportPeriod } from "../../utils/DateUtils";
 
@@ -283,6 +284,7 @@ export class HealthConnectSyncService
         const data = await HealthConnect.readReport({ date, months: 12, backfill: true });
         if (metrics !== this.userSession.metrics) throw new Error("Account changed");
 
+        await metrics.load(date);
         const history = { ...metrics.resolveMetric(date, "DeviceHistory") };
         const today = toDateKey(new Date());
         let days = 0;
@@ -294,7 +296,7 @@ export class HealthConnectSyncService
             days++;
         }
         if (days) {
-            metrics.setDeviceMetric(date, "DeviceHistory", history);
+            await metrics.setDeviceMetric(date, "DeviceHistory", history);
             this.reports.clear();
         }
         return { days, history: granted };
@@ -395,11 +397,14 @@ export class HealthConnectSyncService
             activities: activities.status === "fulfilled" ? activities.value.groups : undefined
         };
         try {
+            const readings: MetricReading[] = [];
             for (const { metric, value } of IMPORTERS) {
                 const data = value(healthData);
-                if (data !== undefined) metrics.setDeviceMetric(dateKey, metric, data);
+                if (data !== undefined) readings.push({ date: dateKey, id: metric, value: data });
             }
             const year = periodKey(date, "year");
+            await metrics.load(year);
+            if (metrics !== this.userSession.metrics) return;
             const history = metrics.resolveMetric(year, "DeviceHistory");
             let day = history[dateKey];
             // Count sessions before Hevy exercises are split or grouped for display.
@@ -413,8 +418,9 @@ export class HealthConnectSyncService
                 day = other;
             }
             if (day !== history[dateKey]) {
-                metrics.setDeviceMetric(year, "DeviceHistory", { ...history, [dateKey]: day });
+                readings.push({ date: year, id: "DeviceHistory", value: { ...history, [dateKey]: day } });
             }
+            await metrics.saveDeviceReadings(readings);
         } catch (error) {
             return { failed: [], error: { stage: "save", code: readFailureCode(error) } };
         }

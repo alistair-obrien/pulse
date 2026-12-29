@@ -4,7 +4,8 @@ import {
     type MetricTypeId,
     type MetricTypes
 } from "../models/MetricRegistry";
-import type { DateKey } from "../utils/DateUtils";
+import { MetricCache, type MetricReading } from "./MetricsRepository/MetricCache";
+import { fromDateKey, periods, previousPeriod, toDateKey, type DateKey, type Period } from "../utils/DateUtils";
 import type { PulseAppConfig } from "../PulseAppConfig";
 
 export class MetricsRepository {
@@ -12,8 +13,7 @@ export class MetricsRepository {
     private readonly storagePrefix:string; 
  
     private readonly userEditsStore:MetricRecordStore;
-    private readonly deviceCacheStore:MetricRecordStore;
-    private readonly cloudCacheStore:MetricRecordStore;
+    private readonly cache: MetricCache;
 
     constructor(appConfig:PulseAppConfig, prefix:string) {
         this.storagePrefix = `pulse_${appConfig.environment}:${prefix}`
@@ -23,20 +23,25 @@ export class MetricsRepository {
         oneWeekAgo.setDate(today.getDate() - 7);
 
         this.userEditsStore = new MetricRecordStore(`${this.storagePrefix}:user:`);
-        this.deviceCacheStore = new MetricRecordStore(`${this.storagePrefix}:device:`);
-        this.cloudCacheStore = new MetricRecordStore(`${this.storagePrefix}:cloud:`);
-
+        this.cache = new MetricCache(this.storagePrefix + ":");
         this.userEditsStore.Preload(oneWeekAgo, today);
-        this.deviceCacheStore.Preload(oneWeekAgo, today);
-        this.cloudCacheStore.Preload(oneWeekAgo, today);
+    }
+
+    async load(date: DateKey, period: Period = "day") {
+        if (period === "day") return this.cache.load(date);
+        const first = previousPeriod(date, period);
+        const end = fromDateKey(date);
+        end.setMonth(end.getMonth() + periods[period].months, 0);
+        await this.cache.load(first, toDateKey(end));
+        await this.cache.load(first.slice(0, 4) + "-01-01");
     }
 
     getRecordedDates(): Set<DateKey> {
-        const dates = new Set<DateKey>();
+        const dates = new Set<DateKey>(this.cache.getRecordedDates());
         const prefix = this.storagePrefix + ":";
         for (const key of Object.keys(localStorage)) {
             if (!key.startsWith(prefix)) continue;
-            const match = /^(?:user|device|cloud):(\d{4}-\d{2}-\d{2})$/.exec(key.slice(prefix.length));
+            const match = /^user:(\d{4}-\d{2}-\d{2})$/.exec(key.slice(prefix.length));
             if (match) dates.add(match[1]);
         }
         return dates;
@@ -49,8 +54,8 @@ export class MetricsRepository {
         const defaultValue = metricsRegistry[id].defaultValue as MetricTypes[K];
         return sanitizeMetric(
             this.userEditsStore.Get(date, id)?.metricData
-                ?? this.deviceCacheStore.Get(date, id)?.metricData
-                ?? this.cloudCacheStore.Get(date, id)?.metricData,
+                ?? this.cache.get("device", date, id)
+                ?? this.cache.get("cloud", date, id),
             defaultValue
         );
     }
@@ -85,7 +90,7 @@ export class MetricsRepository {
         id: K
     ): MetricTypes[K] | undefined {
         return this.userEditsStore.Get(date, id)?.metricData
-            ?? this.deviceCacheStore.Get(date, id)?.metricData;
+            ?? this.cache.get("device", date, id);
     }
 
     setCloudMetric<K extends MetricTypeId>(
@@ -93,7 +98,7 @@ export class MetricsRepository {
         id: K,
         value: MetricTypes[K]
     ) {
-        this.cloudCacheStore.Set(date, id, value);
+        return this.cache.save([{ source: "cloud", date, id, value }]);
     }
 
     setDeviceMetric<K extends MetricTypeId>(
@@ -101,16 +106,25 @@ export class MetricsRepository {
         id: K,
         value: MetricTypes[K]
     ) {
-        this.deviceCacheStore.Set(date, id, value);
+        return this.cache.save([{ source: "device", date, id, value }]);
+    }
+
+    saveDeviceReadings(readings: MetricReading[]) {
+        return this.cache.save(readings.map(reading => ({ ...reading, source: "device" })));
+    }
+
+    saveCloudMetrics(date: DateKey, values: Partial<MetricTypes>, ids: readonly MetricTypeId[]) {
+        return this.cache.save(ids.filter(id => values[id] !== undefined)
+            .map(id => ({ source: "cloud", date, id, value: values[id]! })));
     }
 
     clearPendingChanges(date: DateKey, ids: readonly MetricTypeId[]) {
         this.userEditsStore.Clear(date, ids);
     }
 
-    markReportSaved(date: DateKey, id: "MonthlyReflection" | "QuarterlyReflection" | "YearlyReflection",
+    async markReportSaved(date: DateKey, id: "MonthlyReflection" | "QuarterlyReflection" | "YearlyReflection",
         value: MetricTypes["MonthlyReflection"]) {
-        this.setCloudMetric(date, id, value);
+        await this.setCloudMetric(date, id, value);
         if (this.getMetricToUpload(date, id) === value)
             this.userEditsStore.Remove(date, id);
     }

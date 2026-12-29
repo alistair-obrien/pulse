@@ -1,4 +1,4 @@
-import { MetricTypeIdsArray, type MetricTypeId } from "../models/MetricRegistry";
+import { MetricTypeIdsArray, type MetricTypeId, type MetricTypes } from "../models/MetricRegistry";
 import type { ReportReflection } from "../models/PeriodSummary";
 
 import * as DateUtils from "../utils/DateUtils";
@@ -41,7 +41,7 @@ export class CloudSyncService {
         for (const [index, key] of keys.entries()) {
             const reflection = cloud[key]?.[id];
             if (reflection && !metrics.getMetricToUpload(key, id) && before[index] === metrics.resolveMetric(key, id))
-                metrics.setCloudMetric(key, id, reflection);
+                await metrics.setCloudMetric(key, id, reflection);
         }
         if (metrics === this.userSession.metrics && metrics.getMetricToUpload(date, id))
             this.scheduleReportSave(date, period);
@@ -78,7 +78,7 @@ export class CloudSyncService {
             if (metrics !== this.userSession.metrics || !this.isAvailable()) throw new Error("Session changed");
             const saved = await this.api.setMetric(date, id, reflection);
             if (!saved) throw new Error("Reflection was not saved");
-            metrics.markReportSaved(date, id, reflection);
+            await metrics.markReportSaved(date, id, reflection);
         };
         const request = save();
         this.reportSaves.set(key, request);
@@ -91,11 +91,18 @@ export class CloudSyncService {
 
     async sync(date: Date): Promise<boolean> {
         const dateKey = DateUtils.toDateKey(date);
+        const metrics = this.userSession.metrics;
 
         try {
-            await this.uploadMetrics(dateKey);
-            this.userSession.metrics.clearPendingChanges(dateKey, dailyMetrics);
-            await this.downloadMetrics(dateKey);
+            const uploaded = await this.uploadMetrics(dateKey);
+            if (metrics !== this.userSession.metrics) return false;
+            const values = await this.api.getMetrics(dateKey);
+            if (metrics !== this.userSession.metrics) return false;
+            // The API omits empty values and returns 404 for an empty day.
+            await metrics.saveCloudMetrics(dateKey, { ...uploaded, ...values }, dailyMetrics);
+            if (metrics !== this.userSession.metrics) return false;
+            metrics.clearPendingChanges(dateKey, dailyMetrics.filter(id =>
+                uploaded[id] !== undefined && metrics.getMetricToUpload(dateKey, id) === uploaded[id]));
 
             await this.uploadUserData();
             this.userSession.userData.clearPendingChanges();
@@ -112,30 +119,23 @@ export class CloudSyncService {
         }
     }
 
-    private async downloadMetrics(dateKey: DateUtils.DateKey) {
-        const allMetrics = await this.api.getMetrics(dateKey);
-
-        if (!allMetrics) return;
-
-        for (const id of dailyMetrics) {
-            const value = allMetrics[id];
-
-            if (value !== undefined) {
-                this.userSession.metrics.setCloudMetric(dateKey, id, value);
-            }
-        }
-    }
-
     async uploadMetrics(dateKey: DateUtils.DateKey, ids: readonly MetricTypeId[] = dailyMetrics) {
+        const metrics = this.userSession.metrics;
+        await metrics.load(dateKey);
+        if (metrics !== this.userSession.metrics) throw new Error("Session changed");
+        const uploaded: Partial<MetricTypes> = {};
         await Promise.all(
-            ids.map(async id => {
-                const value = this.userSession.metrics.getMetricToUpload(dateKey, id);
+            ids.map(async <K extends MetricTypeId>(id: K) => {
+                const value = metrics.getMetricToUpload(dateKey, id);
 
                 if (value !== undefined) {
-                    await this.api.setMetric(dateKey, id, value);
+                    const saved = await this.api.setMetric(dateKey, id, value);
+                    if (!saved) throw new Error("Metric was not saved");
+                    uploaded[id] = value;
                 }
             })
         );
+        return uploaded;
     }
 
     private async uploadUserData() {
