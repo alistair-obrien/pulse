@@ -73,7 +73,11 @@ export function buildSummary(date: DateKey, period: ReportPeriod, metrics: Metri
     // Avoid probing three local stores for every empty day across two years.
     const recorded = metrics.getRecordedDates();
     for (const key of Object.keys(cloud ?? {})) recorded.add(key);
-    for (const key of Object.keys(device ?? {})) recorded.add(key);
+    for (const [key, values] of Object.entries(device ?? {})) {
+        // Empty workout days override stale entries already in recorded, but require no other lookups.
+        if (values.workouts === 0 && Object.keys(values).length === 1) continue;
+        recorded.add(key);
+    }
     const dates = [...recorded].filter(key => key >= previousDate && key < next && key <= today).sort();
     const trend: PeriodSummary["months"] = [];
     const first = fromDateKey(date);

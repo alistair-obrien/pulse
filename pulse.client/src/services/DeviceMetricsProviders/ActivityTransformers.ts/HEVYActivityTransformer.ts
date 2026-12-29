@@ -12,7 +12,7 @@ export function transformHEVYActivity(
     activity: ActivityLogData
 ): ActivityLogData[] {
 
-    const lines = activity.notes.split("\n");
+    const lines = (activity.notes ?? "").split("\n");
 
     const activities: ActivityLogData[] = [];
 
@@ -105,7 +105,8 @@ export function transformHEVYActivity(
         }
     }
 
-    return activities;
+    // Keep the original session when Hevy has no recognizable sets. Keep raw notes private.
+    return activities.length ? activities : [{ ...activity, notes: "" }];
 }
 
 function parseDuration(line: string): number | null {

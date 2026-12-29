@@ -104,8 +104,7 @@ interface ReadRestingHeartRateResult {
 // >>> Activity <<<
 
 interface ReadActivityOptions {
-    startUtc: Date;
-    endUtc: Date;
+    date: DateKey;
 }
 
 interface ReadActivityResult {
@@ -255,6 +254,8 @@ export class HealthConnectSyncService
         let days = 0;
         for (const [key, values] of Object.entries(data)) {
             if (!key.startsWith(year + "-") || key > today || !Object.keys(values).length) continue;
+            // An empty workout day clears an old count without creating a new history entry.
+            if (values.workouts === 0 && Object.keys(values).length === 1 && !history[key]?.workouts) continue;
             history[key] = { ...history[key], ...values };
             days++;
         }
@@ -315,7 +316,7 @@ export class HealthConnectSyncService
             HealthConnect.readRestingHeartRate(dateRange),
             HealthConnect.readSleep(dateRange),
             HealthConnect.readNutrition({ date: dateKey }),
-            HealthConnect.readActivities(dateRange)
+            HealthConnect.readActivities({ date: dateKey })
         ]);
         if (metrics !== this.userSession.metrics) return;
 
@@ -330,15 +331,21 @@ export class HealthConnectSyncService
             const data = value(healthData);
             if (data !== undefined) metrics.setDeviceMetric(dateKey, metric, data);
         }
+        const year = periodKey(date, "year");
+        const history = metrics.resolveMetric(year, "DeviceHistory");
+        let day = history[dateKey];
+        // Count sessions before Hevy exercises are split or grouped for display.
+        if (activities.status === "fulfilled") {
+            const count = activities.value.activities.length;
+            if (count !== (day?.workouts ?? 0)) day = { ...day, workouts: count };
+        }
         // Moving the last meal leaves no report bucket to replace today's backfill.
-        // Keep the fresh daily totals as the fallback even after midnight.
-        if (healthData.nutrition && dateKey === toDateKey(new Date())) {
-            const year = periodKey(date, "year");
-            const history = metrics.resolveMetric(year, "DeviceHistory");
-            if (history[dateKey]?.calories != null) {
-                const { calories, protein, carbs, fat, ...other } = history[dateKey];
-                metrics.setDeviceMetric(year, "DeviceHistory", { ...history, [dateKey]: other });
-            }
+        if (healthData.nutrition && dateKey === toDateKey(new Date()) && day?.calories != null) {
+            const { calories, protein, carbs, fat, ...other } = day;
+            day = other;
+        }
+        if (day !== history[dateKey]) {
+            metrics.setDeviceMetric(year, "DeviceHistory", { ...history, [dateKey]: day });
         }
         for (const period of ["month", "quarter", "year"] as const) {
             this.reports.delete(period + periodKey(date, period));

@@ -161,6 +161,11 @@ class HealthConnectPlugin : Plugin() {
         recordType: KClass<T>,
         start: Instant,
         end: Instant
+    ) = readRecords(recordType, TimeRangeFilter.between(start, end))
+
+    private suspend fun <T : Record> readRecords(
+        recordType: KClass<T>,
+        range: TimeRangeFilter
     ): List<T> {
         val client = HealthConnectClient.getOrCreate(context)
 
@@ -168,7 +173,7 @@ class HealthConnectPlugin : Plugin() {
         var token: String? = null
         do {
             val page = client.readRecords(ReadRecordsRequest(
-                recordType, TimeRangeFilter.between(start, end), pageToken = token
+                recordType, range, pageToken = token
             ))
             records.addAll(page.records)
             token = page.pageToken
@@ -239,6 +244,18 @@ class HealthConnectPlugin : Plugin() {
         }
     }
 
+    private fun ExerciseSessionRecord.localStartDate(): LocalDate =
+        startTime.atZone(startZoneOffset ?: ZoneId.systemDefault()).toLocalDate()
+
+    private suspend fun readWorkouts(first: LocalDate, until: LocalDate): List<ExerciseSessionRecord> {
+        val range = TimeRangeFilter.between(first.atStartOfDay(), until.atStartOfDay())
+        return readRecords(ExerciseSessionRecord::class, range).filter {
+            // A workout crossing midnight belongs entirely to the day it started.
+            val date = it.localStartDate()
+            date >= first && date < until
+        }
+    }
+
     @PluginMethod
     fun readReport(call: PluginCall) = launchPluginCall(call) {
         val months = call.getInt("months") ?: 1
@@ -276,8 +293,7 @@ class HealthConnectPlugin : Plugin() {
         val weight = async { measurements(WeightRecord::class) }
         val bodyFat = async { measurements(BodyFatRecord::class) }
         val workouts = async {
-            if (canRead(ExerciseSessionRecord::class)) readRecords(ExerciseSessionRecord::class, start, end)
-            else emptyList()
+            if (canRead(ExerciseSessionRecord::class)) readWorkouts(first, until) else null
         }
         val sleep = async {
             if (canRead(SleepSessionRecord::class)) readRecords(SleepSessionRecord::class, start.minus(1, ChronoUnit.DAYS), end)
@@ -307,9 +323,19 @@ class HealthConnectPlugin : Plugin() {
         height.await().forEach { day(it.time).put("height", it.height.inMeters * 100) }
         weight.await().forEach { day(it.time).put("weight", it.weight.inKilograms) }
         bodyFat.await().forEach { day(it.time).put("bodyFat", it.percentage.value) }
-        for (session in workouts.await()) {
-            val row = day(session.startTime)
-            row.put("workouts", row.optInt("workouts") + 1)
+        workouts.await()?.let { sessions ->
+            // Explicit zeroes supersede stale counts after a move. Without history access
+            // only clear complete days guaranteed to be inside the default read window.
+            val counts = sessions.groupingBy { it.localStartDate() }.eachCount()
+            val readableFrom = if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
+                first else minOf(LocalDate.now().minusDays(29), counts.keys.minOrNull() ?: until)
+            var date = first
+            while (date < until) {
+                if (date >= readableFrom || date in counts) {
+                    days.getOrPut(date) { JSObject() }.put("workouts", counts[date] ?: 0)
+                }
+                date = date.plusDays(1)
+            }
         }
         for (session in sleep.await()) {
             if (session.endTime < start || session.endTime >= end) continue
@@ -377,13 +403,11 @@ class HealthConnectPlugin : Plugin() {
     @PluginMethod
     fun readActivities(call: PluginCall) = launchPluginCall(call) {
 
-        val (start, end) = call.getTimeRange()
-
-        val records = readRecords(
-            ExerciseSessionRecord::class,
-            start,
-            end
-        )
+        val date = LocalDate.parse(call.getString("date")!!)
+        val client = HealthConnectClient.getOrCreate(context)
+        check(HealthPermission.getReadPermission(ExerciseSessionRecord::class) in
+            client.permissionController.getGrantedPermissions()) { "Exercise access required" }
+        val records = readWorkouts(date, date.plusDays(1))
 
         val activities = JSArray()
 
