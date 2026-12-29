@@ -53,12 +53,18 @@ function readFailureCode(error: unknown): string {
     return error instanceof TypeError ? "JS_TYPE_ERROR" : "NO_ERROR_CODE";
 }
 
+// Pulse's own spacing for automatic refreshes. Health Connect controls its quota separately.
+const AUTO_REFRESH_MS = 30_000;
+const SERVICE_BACKOFF_MS = 60_000;
+const QUOTA_BACKOFF_MS = 5 * 60_000;
+
 async function dailyPermissions() {
     try {
         return await HealthConnect.hasHealthConnectPermissions();
     } catch (error) {
         const code = readFailureCode(error);
-        if (!["RemoteException", "DeadObjectException", "DISCONNECTED", "HC_REMOTE"].includes(code)) throw error;
+        // The standalone app also reports service errors as generic RemoteExceptions.
+        if (!["DeadObjectException", "DISCONNECTED", "HC_REMOTE"].includes(code)) throw error;
         // Allow the service to reconnect before retrying one small request.
         await new Promise(resolve => window.setTimeout(resolve, 750));
         return HealthConnect.hasHealthConnectPermissions();
@@ -125,12 +131,10 @@ interface ReadRestingHeartRateResult {
 
 interface ReadActivityOptions {
     date: DateKey;
-    diagnostics: boolean;
 }
 
 interface ReadActivityResult {
     activities: ActivityLogData[];
-    nearbyHevyDates?: DateKey[];
 }
 
 // Java Plugin HealthConnectPlugin.java
@@ -198,8 +202,11 @@ export class HealthConnectSyncService
     private initialization?: Promise<void>;
     private initializationError?: string;
     private _isAvailable: boolean = false;
+    private initialPermissions?: HasHealthConnectPermissionsResult;
+    private autoPausedUntil = 0;
+    private readonly refreshedDays = new Map<DateKey, number>();
     private readonly pendingDays = new Map<DateKey, Promise<DeviceSyncResult | undefined>>();
-    private reportOwner?: UserSession["metrics"];
+    private cacheOwner?: UserSession["metrics"];
     private readonly reports = new Map<string, {
         loadedAt: number;
         request: Promise<Record<DateKey, DayValues>>;
@@ -211,10 +218,26 @@ export class HealthConnectSyncService
         this.userSession = userSession;
     }
 
+    private recordFailure(error: unknown) {
+        const code = readFailureCode(error);
+        if (code === "RATE_LIMITED") this.autoPausedUntil = Date.now() + QUOTA_BACKOFF_MS;
+        else if (["RemoteException", "DeadObjectException", "DISCONNECTED", "HC_REMOTE", "BIND_FAILED"].includes(code))
+            this.autoPausedUntil = Math.max(this.autoPausedUntil, Date.now() + SERVICE_BACKOFF_MS);
+        return code;
+    }
+
+    private checkOwner() {
+        if (this.cacheOwner === this.userSession.metrics) return;
+        this.cacheOwner = this.userSession.metrics;
+        this.reports.clear();
+        this.refreshedDays.clear();
+        this.pendingDays.clear();
+    }
+
     initialize() {
         return this.initialization ??= this.connect().catch(error => {
             this.initialization = undefined;
-            this.initializationError = readFailureCode(error);
+            this.initializationError = this.recordFailure(error);
             console.error("Health Connect initialization failed", error);
         });
     }
@@ -228,6 +251,8 @@ export class HealthConnectSyncService
 
             if (!hasPerms.has_permissions) {
                 await HealthConnect.requestHealthConnectPermissions();
+            } else {
+                this.initialPermissions = hasPerms;
             }
 
             this._isAvailable = true;
@@ -240,12 +265,16 @@ export class HealthConnectSyncService
     }
 
     async configure(): Promise<void> {
+        this.initialPermissions = undefined;
+        this.refreshedDays.clear();
         this.reports.clear();
         await HealthConnect.openHealthConnectSettings();
     }
 
     invalidateReports() {
-        this.reports.clear();
+        this.initialPermissions = undefined;
+        for (const [key, report] of this.reports)
+            if (Date.now() - report.loadedAt >= AUTO_REFRESH_MS) this.reports.delete(key);
     }
 
     async backfill(year: number) {
@@ -275,21 +304,21 @@ export class HealthConnectSyncService
     }
 
     async readReport(date: DateKey, period: ReportPeriod) {
-        if (!await this.isAvailable()) return {};
-        if (this.reportOwner !== this.userSession.metrics) {
-            this.reports.clear();
-            this.reportOwner = this.userSession.metrics;
-        }
+        const paused = Date.now() < this.autoPausedUntil;
+        if (!paused && !await this.isAvailable()) return {};
+        this.checkOwner();
         // Adjacent reports share a comparison period. Reuse both in-flight and recent reads while browsing.
         const key = period + date;
         const cached = this.reports.get(key);
         if (cached && Date.now() - cached.loadedAt < 120_000) return cached.request;
+        if (paused) throw new Error("Device refresh paused");
 
         const request = HealthConnect.readReport({ date, months: periods[period].months });
         this.reports.set(key, { loadedAt: Date.now(), request });
         try {
             return await request;
         } catch (error) {
+            this.recordFailure(error);
             if (this.reports.get(key)?.request === request) this.reports.delete(key);
             throw error;
         }
@@ -298,36 +327,46 @@ export class HealthConnectSyncService
     async sync(date: Date, manual = false): Promise<DeviceSyncResult | undefined> {
         const metrics = this.userSession.metrics;
         const key = toDateKey(date);
+        this.checkOwner();
+        if (!manual && Date.now() < this.autoPausedUntil) return;
         if (!await this.isAvailable()) {
             if (this.initializationError) return { failed: [], permissionError: this.initializationError };
             return;
         }
         if (metrics !== this.userSession.metrics) return;
 
-        // A return from another app can arrive while an older read is still running.
-        const previous = this.pendingDays.get(key) ?? Promise.resolve();
-        const request = previous.then(() => {
-            if (metrics !== this.userSession.metrics) return;
-            return this.readDay(date, metrics, manual && import.meta.env.VITE_ENVIRONMENT === "development");
-        }).catch(error => {
+        // Tapping Device Sync while the selected day is loading joins that same read.
+        const pending = this.pendingDays.get(key);
+        if (pending) return pending;
+        if (!manual && Date.now() - (this.refreshedDays.get(key) ?? 0) < AUTO_REFRESH_MS) return;
+        const request = this.readDay(date, metrics, manual).catch(error => {
             console.error("Device sync failed", error);
             return undefined;
         });
         this.pendingDays.set(key, request);
         const result = await request;
-        if (this.pendingDays.get(key) === request) this.pendingDays.delete(key);
+        if (this.pendingDays.get(key) === request) {
+            this.pendingDays.delete(key);
+            if (result && !result.permissionError && !result.failed.length) {
+                this.refreshedDays.set(key, Date.now());
+                if (manual) this.autoPausedUntil = 0;
+            }
+        }
         return result;
     }
 
-    private async readDay(date: Date, metrics: UserSession["metrics"], diagnostics: boolean): Promise<DeviceSyncResult | undefined> {
+    private async readDay(date: Date, metrics: UserSession["metrics"], manual: boolean): Promise<DeviceSyncResult | undefined> {
         const dateRange = getLocalDayUtcRange(date);
         const dateKey = toDateKey(date);
+        const diagnostics = import.meta.env.VITE_ENVIRONMENT === "development";
         // On Android 13 and earlier this also establishes the shared service connection.
         let permissions: HasHealthConnectPermissionsResult;
         try {
-            permissions = await dailyPermissions();
+            const initial = this.initialPermissions;
+            this.initialPermissions = undefined;
+            permissions = !manual && initial ? initial : await dailyPermissions();
         } catch (error) {
-            return { failed: [], permissionError: readFailureCode(error) };
+            return { failed: [], permissionError: this.recordFailure(error) };
         }
         if (metrics !== this.userSession.metrics) return;
 
@@ -339,7 +378,7 @@ export class HealthConnectSyncService
             read("resting heart rate", () => HealthConnect.readRestingHeartRate(dateRange)),
             read("sleep", () => HealthConnect.readSleep(dateRange)),
             read("nutrition", () => HealthConnect.readNutrition({ date: dateKey })),
-            read("exercise", () => HealthConnect.readActivities({ date: dateKey, diagnostics }))
+            read("exercise", () => HealthConnect.readActivities({ date: dateKey }))
         ]);
         if (metrics !== this.userSession.metrics) return;
 
@@ -378,7 +417,7 @@ export class HealthConnectSyncService
         const reads = { steps, "resting heart rate": restingHeartRate, sleep, nutrition, exercise: activities };
         for (const [name, read] of Object.entries(reads)) {
             if (read.status !== "rejected") continue;
-            const code = readFailureCode(read.reason);
+            const code = this.recordFailure(read.reason);
             result.failed.push({
                 name, code: diagnostics ? code : undefined,
                 reason: code === "ACCESS_DENIED" ? "access" : code === "RATE_LIMITED" ? "limit" :
@@ -390,8 +429,7 @@ export class HealthConnectSyncService
             const sessions = activities.value.activities;
             result.activity = {
                 sessions: sessions.length,
-                hevy: sessions.filter(session => session.source === "com.hevy").length,
-                nearbyHevyDates: activities.value.nearbyHevyDates ?? []
+                hevy: sessions.filter(session => session.source === "com.hevy").length
             };
         }
         return result;

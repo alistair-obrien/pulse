@@ -52,8 +52,9 @@ export function getLocalDayUtcRange(date = new Date()): UtcDateRange {
     const start = new Date(date);
     start.setHours(0, 0, 0, 0);
 
-    const end = new Date(date);
-    end.setHours(23, 59, 59, 999);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 1);
+    end.setHours(0, 0, 0, 0);
 
     return {
         startUtc: start,

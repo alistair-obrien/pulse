@@ -797,11 +797,9 @@ export class MyDayController {
             messages.push("Previous values may still be shown.");
         }
         if (result?.activity) {
-            const { sessions, hevy, nearbyHevyDates } = result.activity;
+            const { sessions, hevy } = result.activity;
             const groups = metrics.resolveMetric(toDateKey(date), MetricTypeIds.Activities).length;
             messages.push(`Health Connect returned ${sessions} ${sessions === 1 ? "session" : "sessions"} for ${day(date)} (${hevy} from Hevy). Pulse has ${groups} activity ${groups === 1 ? "group" : "groups"}.`);
-            if (!hevy && nearbyHevyDates.length)
-                messages.push("Hevy activity found on " + nearbyHevyDates.map(key => day(fromDateKey(key))).join(", ") + ".");
         }
         const failed = !result || result.failed.length > 0;
         dialog.update(new SettingsDialogModel({

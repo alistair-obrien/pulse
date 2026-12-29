@@ -27,7 +27,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 import java.time.ZoneId
-import java.time.ZoneOffset
 
 import androidx.activity.result.ActivityResultLauncher
 import androidx.health.connect.client.PermissionController
@@ -168,19 +167,28 @@ class HealthConnectPlugin : Plugin() {
         recordType: KClass<T>,
         start: Instant,
         end: Instant
+    ) = readRecords(recordType, TimeRangeFilter.between(start, end))
+
+    private suspend fun <T : Record> readRecords(
+        recordType: KClass<T>,
+        range: TimeRangeFilter
     ): List<T> {
         val client = HealthConnectClient.getOrCreate(context)
 
         val records = mutableListOf<T>()
+        val seenTokens = mutableSetOf<String>()
         var token: String? = null
-        do {
+        while (true) {
             val page = client.readRecords(ReadRecordsRequest(
-                recordType, TimeRangeFilter.between(start, end), pageToken = token
+                recordType, range, pageToken = token
             ))
             records.addAll(page.records)
-            token = page.pageToken
-        } while (token != null)
-        return records
+            // The standalone Health Connect app can return an empty final page token.
+            val next = page.pageToken
+            if (next.isNullOrBlank()) return records
+            check(seenTokens.add(next)) { "Health Connect repeated a page token" }
+            token = next
+        }
     }
 
 //    private suspend fun aggregate(
@@ -220,8 +228,10 @@ class HealthConnectPlugin : Plugin() {
             // The standalone Health Connect app also uses RemoteException for service errors.
             if (cause is RemoteException) {
                 val message = cause.message.orEmpty()
-                if (message.contains("rate limit exceeded", ignoreCase = true) ||
-                    message.contains("quota exceeded", ignoreCase = true)) return "RATE_LIMITED"
+                val reason = message.lowercase().replace('_', ' ')
+                if (reason.contains("rate limit") || reason.contains("too many requests") ||
+                    (reason.contains("quota") && (reason.contains("exceed") ||
+                        reason.contains("exhaust") || reason.contains("insufficient")))) return "RATE_LIMITED"
                 when (message) {
                     "Binding to service failed", "Null binding" -> return "BIND_FAILED"
                     "Binder died", "Binding died" -> return "DISCONNECTED"
@@ -286,12 +296,9 @@ class HealthConnectPlugin : Plugin() {
         startTime.atZone(startZoneOffset ?: ZoneId.systemDefault()).toLocalDate()
 
     private suspend fun readWorkoutCandidates(first: LocalDate, until: LocalDate): List<ExerciseSessionRecord> {
-        // Cover every possible start offset. Assign each session to its recorded local
-        // start day after reading it, even if the phone has since changed time zones.
         return readRecords(
             ExerciseSessionRecord::class,
-            first.atStartOfDay().toInstant(ZoneOffset.MAX),
-            until.atStartOfDay().toInstant(ZoneOffset.MIN)
+            TimeRangeFilter.between(first.atStartOfDay(), until.atStartOfDay())
         )
     }
 
@@ -445,16 +452,11 @@ class HealthConnectPlugin : Plugin() {
 
         val date = LocalDate.parse(call.getString("date")!!)
         val records = readWorkoutCandidates(date, date.plusDays(1))
-        val nearbyHevyDates = mutableSetOf<LocalDate>()
 
         val activities = JSArray()
 
         for (record in records) {
-            val startDate = record.localStartDate()
-            if (startDate != date) {
-                if (record.metadata.dataOrigin.packageName == "com.hevy") nearbyHevyDates.add(startDate)
-                continue
-            }
+            if (record.localStartDate() != date) continue
             val activity = JSObject()
 
             val durationMinutes =
@@ -493,9 +495,6 @@ class HealthConnectPlugin : Plugin() {
 
         JSObject().apply {
             put("activities", activities)
-            if (call.getBoolean("diagnostics") == true) {
-                put("nearbyHevyDates", JSArray(nearbyHevyDates.map { it.toString() }))
-            }
         }
     }
 

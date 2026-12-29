@@ -8,7 +8,6 @@ export interface DeviceSyncResult {
     activity?: {
         sessions: number;
         hevy: number;
-        nearbyHevyDates: DateKey[];
     };
 }
 
