@@ -5,6 +5,7 @@ export interface DeviceSyncResult {
     failed: { name: string; reason: "access" | "limit" | "busy" | "unknown"; code?: string }[];
     permissions?: { missingDaily: string[]; androidApi: number };
     permissionError?: string;
+    error?: { stage: "availability" | "process" | "save"; code: string };
     activity?: {
         sessions: number;
         hevy: number;

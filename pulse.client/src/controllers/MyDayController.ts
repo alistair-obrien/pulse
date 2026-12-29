@@ -5,7 +5,7 @@ import type { UserSession } from "../UserSession";
 
 // Services
 import type { CloudSyncService } from "../services/CloudSyncService";
-import type { DeviceMetricsSyncService } from "../services/DeviceMetricsSyncService";
+import type { DeviceMetricsSyncService, DeviceSyncResult } from "../services/DeviceMetricsSyncService";
 import type { ExternalAPIMetricsSyncService } from "../services/ExternalAPIMetricsSyncService";
 import type { ImageService } from "../services/ImageService";
 
@@ -729,7 +729,9 @@ export class MyDayController {
             title: "Syncing device data…", state: "busy", dismissLabel: "Hide"
         });
         dialog.update(progress);
-        const result = await this.syncFromDevice(date, true).catch(() => undefined);
+        const result = await this.syncFromDevice(date, true).catch((error): DeviceSyncResult => ({
+            failed: [], error: { stage: "process", code: error instanceof TypeError ? "JS_TYPE_ERROR" : "SYNC_FAILED" }
+        }));
         if (metrics !== this.userSession.metrics) {
             if (dialog.isShowing(progress)) dialog.close();
             return;
@@ -750,7 +752,29 @@ export class MyDayController {
                 }
             }
         });
-        if (result?.permissionError) {
+        if (!result || result.error) {
+            const { stage, code } = result?.error ?? { stage: "process", code: "NO_RESULT" };
+            const details = import.meta.env.VITE_ENVIRONMENT === "development" ? ` (${code})` : "";
+            const title = {
+                availability: "Health Connect is unavailable",
+                process: "Couldn’t process device data",
+                save: "Couldn’t save device data"
+            };
+            const message = {
+                availability: code === "UPDATE_REQUIRED"
+                    ? "Check that Health Connect is installed, enabled and up to date, then try again."
+                    : "Health Connect isn’t available on this device. Pulse will check again on your next sync.",
+                process: "Pulse couldn’t finish importing the selected day. Previous values may still be shown.",
+                save: code === "LOCAL_STORAGE_FULL"
+                    ? "Pulse’s local storage is full. Some readings may not be saved."
+                    : "Pulse couldn’t save all readings for the selected day on this device."
+            };
+            dialog.update(new SettingsDialogModel({
+                title: title[stage], state: "error", message: message[stage] + details
+            }));
+            return;
+        }
+        if (result.permissionError) {
             const limited = result.permissionError === "RATE_LIMITED";
             const details = import.meta.env.VITE_ENVIRONMENT === "development" ? ` (${result.permissionError})` : "";
             dialog.update(new SettingsDialogModel({
@@ -763,15 +787,14 @@ export class MyDayController {
             }));
             return;
         }
-        if (result && !result.failed.length && !result.activity) {
+        if (!result.failed.length && !result.activity) {
             dialog.close();
             return;
         }
         const messages: string[] = [];
         const actions: ActionButtonModel[] = [];
         const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-        if (!result) messages.push("Check device health access and try again.");
-        else if (result.failed.length) {
+        if (result.failed.length) {
             const permissions = result.permissions;
             const denied = result.failed.filter(item => item.reason === "access").map(item => item.name);
             if (denied.length) {
@@ -796,12 +819,12 @@ export class MyDayController {
             }
             messages.push("Previous values may still be shown.");
         }
-        if (result?.activity) {
+        if (result.activity) {
             const { sessions, hevy } = result.activity;
             const groups = metrics.resolveMetric(toDateKey(date), MetricTypeIds.Activities).length;
             messages.push(`Health Connect returned ${sessions} ${sessions === 1 ? "session" : "sessions"} for ${day(date)} (${hevy} from Hevy). Pulse has ${groups} activity ${groups === 1 ? "group" : "groups"}.`);
         }
-        const failed = !result || result.failed.length > 0;
+        const failed = result.failed.length > 0;
         dialog.update(new SettingsDialogModel({
             title: failed ? "Couldn’t sync all device data" : "Device sync complete",
             state: failed ? "error" : "success",

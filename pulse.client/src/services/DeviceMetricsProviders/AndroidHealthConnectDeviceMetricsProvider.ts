@@ -48,6 +48,8 @@ interface HasHealthConnectPermissionsResult {
 }
 
 function readFailureCode(error: unknown): string {
+    if (error instanceof DOMException && error.name === "QuotaExceededError") return "LOCAL_STORAGE_FULL";
+    if (error instanceof SyntaxError) return "INVALID_JSON";
     const code = (error as { code?: unknown } | null)?.code;
     if (typeof code === "string" && /^[A-Za-z0-9_]{1,64}$/.test(code)) return code;
     return error instanceof TypeError ? "JS_TYPE_ERROR" : "NO_ERROR_CODE";
@@ -146,7 +148,7 @@ type HealthConnectData = Partial<{
     restingHeartRate: Awaited<
         ReturnType<typeof HealthConnect.readRestingHeartRate>
     >;
-    sleep: Awaited<ReturnType<typeof HealthConnect.readSleep>>;
+    sleep: SleepLogData[];
     nutrition: Awaited<ReturnType<typeof HealthConnect.readNutrition>>;
     activities: ActivityLogData[];
 }>;
@@ -163,14 +165,7 @@ const IMPORTERS = [
     },
     {
         metric: MetricTypeIds.Sleep,
-        value: (hc: HealthConnectData): SleepLogData[] | undefined =>
-            hc.sleep?.sessions.map(session => ({
-                sleepHours:
-                    (new Date(session.endTime).getTime() -
-                        new Date(session.startTime).getTime()) /
-                    (1000 * 60 * 60),
-                sleepNotes: session.notes ?? ""
-            }))
+        value: (hc: HealthConnectData) => hc.sleep
     },
     {
         metric: MetricTypeIds.Nutrition_Calories,
@@ -201,6 +196,7 @@ export class HealthConnectSyncService
 
     private initialization?: Promise<void>;
     private initializationError?: string;
+    private unavailableReason?: string;
     private _isAvailable: boolean = false;
     private initialPermissions?: HasHealthConnectPermissionsResult;
     private autoPausedUntil = 0;
@@ -245,18 +241,19 @@ export class HealthConnectSyncService
     private async connect() {
         this.initializationError = undefined;
         const response = await HealthConnect.isAvailable();
-
-        if (response.available) {
-            const hasPerms = await dailyPermissions();
-
-            if (!hasPerms.has_permissions) {
-                await HealthConnect.requestHealthConnectPermissions();
-            } else {
-                this.initialPermissions = hasPerms;
-            }
-
-            this._isAvailable = true;
+        if (!response.available) {
+            this.unavailableReason = response.reason === "update_required" ? "UPDATE_REQUIRED" : "UNAVAILABLE";
+            this.initialization = undefined;
+            return;
         }
+
+        const hasPerms = await dailyPermissions();
+        if (!hasPerms.has_permissions) {
+            await HealthConnect.requestHealthConnectPermissions();
+        } else {
+            this.initialPermissions = hasPerms;
+        }
+        this._isAvailable = true;
     }
 
     async isAvailable(): Promise<boolean> {
@@ -331,7 +328,7 @@ export class HealthConnectSyncService
         if (!manual && Date.now() < this.autoPausedUntil) return;
         if (!await this.isAvailable()) {
             if (this.initializationError) return { failed: [], permissionError: this.initializationError };
-            return;
+            return { failed: [], error: { stage: "availability", code: this.unavailableReason ?? "UNAVAILABLE" } };
         }
         if (metrics !== this.userSession.metrics) return;
 
@@ -339,15 +336,14 @@ export class HealthConnectSyncService
         const pending = this.pendingDays.get(key);
         if (pending) return pending;
         if (!manual && Date.now() - (this.refreshedDays.get(key) ?? 0) < AUTO_REFRESH_MS) return;
-        const request = this.readDay(date, metrics, manual).catch(error => {
-            console.error("Device sync failed", error);
-            return undefined;
-        });
+        const request = this.readDay(date, metrics, manual).catch((error): DeviceSyncResult => ({
+            failed: [], error: { stage: "process", code: readFailureCode(error) }
+        }));
         this.pendingDays.set(key, request);
         const result = await request;
         if (this.pendingDays.get(key) === request) {
             this.pendingDays.delete(key);
-            if (result && !result.permissionError && !result.failed.length) {
+            if (result && !result.error && !result.permissionError && !result.failed.length) {
                 this.refreshedDays.set(key, Date.now());
                 if (manual) this.autoPausedUntil = 0;
             }
@@ -370,15 +366,24 @@ export class HealthConnectSyncService
         }
         if (metrics !== this.userSession.metrics) return;
 
-        const read = <T>(name: string, request: () => Promise<T>) =>
+        const read = async <T>(name: string, request: () => Promise<T>) =>
             permissions.missingDaily.includes(name) ? Promise.reject({ code: "ACCESS_DENIED" }) : request();
         // A denied or failed read should leave just that metric's cache untouched.
         const [steps, restingHeartRate, sleep, nutrition, activities] = await Promise.allSettled([
             read("steps", () => HealthConnect.readSteps(dateRange)),
             read("resting heart rate", () => HealthConnect.readRestingHeartRate(dateRange)),
-            read("sleep", () => HealthConnect.readSleep(dateRange)),
+            read("sleep", async () => {
+                const { sessions } = await HealthConnect.readSleep(dateRange);
+                return sessions.map(session => ({
+                    sleepHours: (Date.parse(session.endTime) - Date.parse(session.startTime)) / 3_600_000,
+                    sleepNotes: session.notes ?? ""
+                }));
+            }),
             read("nutrition", () => HealthConnect.readNutrition({ date: dateKey })),
-            read("exercise", () => HealthConnect.readActivities({ date: dateKey }))
+            read("exercise", async () => {
+                const { activities } = await HealthConnect.readActivities({ date: dateKey });
+                return { sessions: activities, groups: this.aggregateActivities(activities) };
+            })
         ]);
         if (metrics !== this.userSession.metrics) return;
 
@@ -387,27 +392,31 @@ export class HealthConnectSyncService
             restingHeartRate: restingHeartRate.status === "fulfilled" ? restingHeartRate.value : undefined,
             sleep: sleep.status === "fulfilled" ? sleep.value : undefined,
             nutrition: nutrition.status === "fulfilled" ? nutrition.value : undefined,
-            activities: activities.status === "fulfilled" ? this.aggregateActivities(activities.value.activities) : undefined
+            activities: activities.status === "fulfilled" ? activities.value.groups : undefined
         };
-        for (const { metric, value } of IMPORTERS) {
-            const data = value(healthData);
-            if (data !== undefined) metrics.setDeviceMetric(dateKey, metric, data);
-        }
-        const year = periodKey(date, "year");
-        const history = metrics.resolveMetric(year, "DeviceHistory");
-        let day = history[dateKey];
-        // Count sessions before Hevy exercises are split or grouped for display.
-        if (activities.status === "fulfilled") {
-            const count = activities.value.activities.length;
-            if (count !== (day?.workouts ?? 0)) day = { ...day, workouts: count };
-        }
-        // Moving the last meal leaves no report bucket to replace today's backfill.
-        if (healthData.nutrition && dateKey === toDateKey(new Date()) && day?.calories != null) {
-            const { calories, protein, carbs, fat, ...other } = day;
-            day = other;
-        }
-        if (day !== history[dateKey]) {
-            metrics.setDeviceMetric(year, "DeviceHistory", { ...history, [dateKey]: day });
+        try {
+            for (const { metric, value } of IMPORTERS) {
+                const data = value(healthData);
+                if (data !== undefined) metrics.setDeviceMetric(dateKey, metric, data);
+            }
+            const year = periodKey(date, "year");
+            const history = metrics.resolveMetric(year, "DeviceHistory");
+            let day = history[dateKey];
+            // Count sessions before Hevy exercises are split or grouped for display.
+            if (activities.status === "fulfilled") {
+                const count = activities.value.sessions.length;
+                if (count !== (day?.workouts ?? 0)) day = { ...day, workouts: count };
+            }
+            // Moving the last meal leaves no report bucket to replace today's backfill.
+            if (healthData.nutrition && dateKey === toDateKey(new Date()) && day?.calories != null) {
+                const { calories, protein, carbs, fat, ...other } = day;
+                day = other;
+            }
+            if (day !== history[dateKey]) {
+                metrics.setDeviceMetric(year, "DeviceHistory", { ...history, [dateKey]: day });
+            }
+        } catch (error) {
+            return { failed: [], error: { stage: "save", code: readFailureCode(error) } };
         }
         for (const period of ["month", "quarter", "year"] as const) {
             this.reports.delete(period + periodKey(date, period));
@@ -426,7 +435,7 @@ export class HealthConnectSyncService
         }
         if (diagnostics && result.failed.length) result.permissions = permissions;
         if (diagnostics && activities.status === "fulfilled") {
-            const sessions = activities.value.activities;
+            const sessions = activities.value.sessions;
             result.activity = {
                 sessions: sessions.length,
                 hevy: sessions.filter(session => session.source === "com.hevy").length
