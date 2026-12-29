@@ -1,11 +1,15 @@
 import type { DayValues } from "../models/PeriodSummary";
 import type { DateKey, ReportPeriod } from "../utils/DateUtils";
 
+export interface DeviceSyncResult {
+    failed: string[];
+}
+
 export interface DeviceMetricsSyncService {
     
     initialize(): void;
     isAvailable(): Promise<boolean>;
-    sync(date: Date): Promise<void>;
+    sync(date: Date): Promise<DeviceSyncResult | void>;
     invalidateReports?(): void;
     backfill?(year: number): Promise<{ days: number; history: boolean }>;
     readReport?(date: DateKey, period: ReportPeriod): Promise<Record<DateKey, DayValues>>;

@@ -51,6 +51,11 @@ class HealthConnectPlugin : Plugin() {
     private var pendingPermissionCall: PluginCall? = null
 
     companion object {
+        private val NUTRITION_METRICS = setOf<AggregateMetric<*>>(
+            NutritionRecord.ENERGY_TOTAL, NutritionRecord.PROTEIN_TOTAL,
+            NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL, NutritionRecord.TOTAL_FAT_TOTAL
+        )
+
         private val PERMISSIONS = setOf(
             HealthPermission.getReadPermission(StepsRecord::class),
             HealthPermission.getReadPermission(NutritionRecord::class),
@@ -283,15 +288,9 @@ class HealthConnectPlugin : Plugin() {
         if (canRead(StepsRecord::class)) metrics.add(StepsRecord.COUNT_TOTAL)
         if (canRead(RestingHeartRateRecord::class)) metrics.add(RestingHeartRateRecord.BPM_AVG)
         if (canRead(DistanceRecord::class)) metrics.add(DistanceRecord.DISTANCE_TOTAL)
-        if (canRead(NutritionRecord::class)) metrics.addAll(listOf(
-            NutritionRecord.ENERGY_TOTAL, NutritionRecord.PROTEIN_TOTAL,
-            NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL, NutritionRecord.TOTAL_FAT_TOTAL
-        ))
+        if (canRead(NutritionRecord::class)) metrics.addAll(NUTRITION_METRICS)
         if (metrics.isNotEmpty()) {
-            val buckets = client.aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
-                metrics, TimeRangeFilter.between(first.atStartOfDay(), until.atStartOfDay()), Period.ofDays(1)
-            ))
-            for (bucket in buckets) {
+            for (bucket in client.dailyTotals(metrics, first, until)) {
                 val result = bucket.result
                 days[bucket.startTime.toLocalDate()] = JSObject().apply {
                     result[StepsRecord.COUNT_TOTAL]?.let { put("steps", it) }
@@ -430,52 +429,30 @@ class HealthConnectPlugin : Plugin() {
         }
     }
 
+    // Use the same local calendar days for My Day and for report buckets.
+    private suspend fun HealthConnectClient.dailyTotals(
+        metrics: Set<AggregateMetric<*>>, first: LocalDate, until: LocalDate
+    ) = aggregateGroupByPeriod(AggregateGroupByPeriodRequest(
+        metrics, TimeRangeFilter.between(first.atStartOfDay(), until.atStartOfDay()), Period.ofDays(1)
+    ))
+
     @PluginMethod
     fun readNutrition(call: PluginCall) = launchPluginCall(call) {
+        val date = LocalDate.parse(call.getString("date")!!)
+        val client = HealthConnectClient.getOrCreate(context)
+        check(HealthPermission.getReadPermission(NutritionRecord::class) in
+            client.permissionController.getGrantedPermissions()) { "Nutrition access required" }
 
-        val (start, end) = call.getTimeRange()
-
-        val queryStart = start.minus(1, ChronoUnit.DAYS)
-
-        val records = readRecords(
-            NutritionRecord::class,
-            queryStart,
-            end
-        ).filter {
-            it.startTime >= start && it.startTime < end
-        }
+        val result = client.dailyTotals(
+            NUTRITION_METRICS + NutritionRecord.DIETARY_FIBER_TOTAL, date, date.plusDays(1)
+        ).firstOrNull()?.result
 
         JSObject().apply {
-            put(
-                "totalCalories",
-                records.sumOf {
-                    (it.energy?.inCalories ?: 0.0) / 1000.0
-                }
-            )
-            put(
-                "totalProtein",
-                records.sumOf {
-                    it.protein?.inGrams ?: 0.0
-                }
-            )
-            put(
-                "totalCarbohydrates",
-                records.sumOf {
-                    it.totalCarbohydrate?.inGrams ?: 0.0
-                }
-            )
-            put(
-                "totalFats",
-                records.sumOf {
-                    it.totalFat?.inGrams ?: 0.0
-                }
-            )
-            put(
-                "totalFiber",
-                records.sumOf {
-                    it.dietaryFiber?.inGrams ?: 0.0
-                }
-            )
+            put("totalCalories", result?.get(NutritionRecord.ENERGY_TOTAL)?.inKilocalories ?: 0.0)
+            put("totalProtein", result?.get(NutritionRecord.PROTEIN_TOTAL)?.inGrams ?: 0.0)
+            put("totalCarbohydrates", result?.get(NutritionRecord.TOTAL_CARBOHYDRATE_TOTAL)?.inGrams ?: 0.0)
+            put("totalFats", result?.get(NutritionRecord.TOTAL_FAT_TOTAL)?.inGrams ?: 0.0)
+            put("totalFiber", result?.get(NutritionRecord.DIETARY_FIBER_TOTAL)?.inGrams ?: 0.0)
         }
     }
 

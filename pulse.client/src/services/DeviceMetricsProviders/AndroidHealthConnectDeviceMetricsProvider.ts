@@ -5,7 +5,7 @@ import type { SleepLogData } from "../../models/SleepLogData";
 import { getLocalDayUtcRange, periodKey, periods, toDateKey, type DateKey, type ReportPeriod } from "../../utils/DateUtils";
 
 // Services
-import type { DeviceMetricsSyncService } from "../DeviceMetricsSyncService";
+import type { DeviceMetricsSyncService, DeviceSyncResult } from "../DeviceMetricsSyncService";
 
 // Controllers
 import type { UserSession } from "../../UserSession";
@@ -79,8 +79,7 @@ interface SleepSession {
 // >>> Nutrition <<<
 
 interface ReadNutritionOptions {
-    startUtc: Date;
-    endUtc: Date;
+    date: DateKey;
 }
 
 interface ReadNutritionResult {
@@ -177,7 +176,7 @@ export class HealthConnectSyncService
 
     private initialization?: Promise<void>;
     private _isAvailable: boolean = false;
-    private readonly pendingDays = new Map<DateKey, Promise<void>>();
+    private readonly pendingDays = new Map<DateKey, Promise<DeviceSyncResult | undefined>>();
     private reportOwner?: UserSession["metrics"];
     private readonly reports = new Map<string, {
         loadedAt: number;
@@ -294,13 +293,17 @@ export class HealthConnectSyncService
 
         // A return from another app can arrive while an older read is still running.
         const previous = this.pendingDays.get(key) ?? Promise.resolve();
-        const request = previous.then(async () => {
+        const request = previous.then(() => {
             if (metrics !== this.userSession.metrics) return;
-            await this.readDay(date, metrics);
-        }).catch(error => console.error("Device sync failed", error));
+            return this.readDay(date, metrics);
+        }).catch(error => {
+            console.error("Device sync failed", error);
+            return undefined;
+        });
         this.pendingDays.set(key, request);
-        await request;
+        const result = await request;
         if (this.pendingDays.get(key) === request) this.pendingDays.delete(key);
+        return result;
     }
 
     private async readDay(date: Date, metrics: UserSession["metrics"]) {
@@ -311,7 +314,7 @@ export class HealthConnectSyncService
             HealthConnect.readSteps(dateRange),
             HealthConnect.readRestingHeartRate(dateRange),
             HealthConnect.readSleep(dateRange),
-            HealthConnect.readNutrition(dateRange),
+            HealthConnect.readNutrition({ date: dateKey }),
             HealthConnect.readActivities(dateRange)
         ]);
         if (metrics !== this.userSession.metrics) return;
@@ -340,6 +343,14 @@ export class HealthConnectSyncService
         for (const period of ["month", "quarter", "year"] as const) {
             this.reports.delete(period + periodKey(date, period));
         }
+
+        const failed: string[] = [];
+        if (steps.status === "rejected") failed.push("steps");
+        if (restingHeartRate.status === "rejected") failed.push("resting heart rate");
+        if (sleep.status === "rejected") failed.push("sleep");
+        if (nutrition.status === "rejected") failed.push("nutrition");
+        if (activities.status === "rejected") failed.push("activities");
+        return { failed };
     }
 
     private aggregateActivities(

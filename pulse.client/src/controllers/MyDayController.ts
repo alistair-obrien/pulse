@@ -465,9 +465,7 @@ export class MyDayController {
                 new ActionButtonModel({
                     iconClass: ICONS.DeviceSync,
                     labelStr: "Device Sync",
-                    onClick: async () => { 
-                        await this.syncFromDevice(this.model.selectedDate);
-                        await this.refresh(); }
+                    onClick: () => this.manualDeviceSync(newDate)
                 })            
             );
         }
@@ -720,8 +718,34 @@ export class MyDayController {
         }
     }
 
-    async syncFromDevice(date:Date) {
-        await this.deviceMetricsSyncService?.sync(date);
+    async syncFromDevice(date: Date) {
+        return this.deviceMetricsSyncService?.sync(date);
+    }
+
+    private async manualDeviceSync(date: Date) {
+        const metrics = this.userSession.metrics;
+        const dialog = this.screen.dialog;
+        const progress = new SettingsDialogModel({
+            title: "Syncing device data…", state: "busy", dismissLabel: "Hide"
+        });
+        dialog.update(progress);
+        const result = await this.syncFromDevice(date).catch(() => undefined);
+        if (metrics !== this.userSession.metrics) {
+            if (dialog.isShowing(progress)) dialog.close();
+            return;
+        }
+        await this.refreshIfDate(date);
+        if (!dialog.isShowing(progress)) return;
+        if (!result || result.failed.length) {
+            dialog.update(new SettingsDialogModel({
+                title: "Couldn’t sync all device data",
+                state: "error",
+                message: result ? "Couldn’t refresh " + result.failed.join(", ") + ". Previous values may still be shown." :
+                    "Check device health access and try again."
+            }));
+            return;
+        }
+        dialog.close();
     }
 
     async syncFromExtAPI(date:Date) {
