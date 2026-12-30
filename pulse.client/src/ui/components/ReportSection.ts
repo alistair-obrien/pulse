@@ -119,7 +119,7 @@ export class ReportSection extends Component<ReportSectionModel> {
             const reading = summary.readings[edit];
             if (reading && !inputs?.[edit]) {
                 const date = fromDateKey(reading.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-                cell.append(text("small", (entry ? "Health Connect" : "Last " + formatStat(stat, reading.value)) + " · " + date));
+                cell.append(text("small", (entry ? reading.source ?? "Health Connect" : "Last " + formatStat(stat, reading.value)) + " · " + date));
             }
         }
         return cell;

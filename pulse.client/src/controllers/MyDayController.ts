@@ -117,7 +117,12 @@ export class MyDayController {
         const days: Record<DateKey, DayValues> = {};
         const first = previousPeriod(date, period);
         for (const year of new Set([first.slice(0, 4), date.slice(0, 4)])) {
-            Object.assign(days, metrics.resolveMetric(year + "-01-01", "DeviceHistory"));
+            const history = metrics.resolveMetric(year + "-01-01", "DeviceHistory");
+            for (const [key, { workouts, hevyWorkouts, ...values }] of Object.entries(history)) {
+                const count = metrics.hevyOnly ? hevyWorkouts : workouts;
+                if (count != null) days[key] = { ...values, workouts: count };
+                else if (Object.keys(values).length) days[key] = values;
+            }
         }
         for (const data of [previous, current]) {
             for (const [key, values] of Object.entries(data ?? {})) {
@@ -362,6 +367,22 @@ export class MyDayController {
                 unit: "g" 
             }) 
         }));
+
+        const body = this.getSelectedDayMetric("BodyMeasurements");
+        if (Object.keys(body).length) {
+            const row = new DivModel({ className: "daily-activities" });
+            for (const [key, value] of Object.entries(body)) {
+                const name = key === "weight_kg" ? "Weight" : key === "fat_percent" ? "Body fat" :
+                    key.replace(/_cm$/, "").replaceAll("_", " ").replace(/^./, letter => letter.toUpperCase());
+                const unit = key === "weight_kg" ? "kg" : key === "fat_percent" ? "%" : "cm";
+                row.content.push(new MetricCardModel({
+                    name, iconClass: ICONS.None, metricValue: new MetricTextModel({ value: String(value), unit })
+                }));
+            }
+            this.model.metricSectionCardModels.push(new CardModel({ content: [
+                new CardHeaderModel({ title: "Measurements", iconClass: ICONS.Body }), row
+            ] }));
+        }
 
         // >>> Activity Card <<<
         const activityCardModel = new CardModel({

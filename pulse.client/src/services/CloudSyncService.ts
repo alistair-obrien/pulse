@@ -10,7 +10,7 @@ import type { UserSession } from "../UserSession";
 
 const dailyMetrics = MetricTypeIdsArray.filter(id =>
     !["MonthlyReflection", "QuarterlyReflection", "YearlyReflection", "MonthlyReport", "Report",
-        "DeviceHistory", "AverageSleep", "WorkoutCount"].includes(id));
+        "DeviceHistory", "AverageSleep", "WorkoutCount", "BodyMeasurements"].includes(id));
 
 export class CloudSyncService {
 

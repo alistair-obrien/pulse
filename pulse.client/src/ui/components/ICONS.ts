@@ -23,6 +23,7 @@ export const ICONS = {
 
     // Settings
     SettingsCloud: "ri-cloud-line",
+    Import: "ri-file-upload-line",
     SettingsHealth: "ri-heart-pulse-line",
     SettingsPhoto: "ri-image-line",
     SettingsTheme: "ri-palette-line",

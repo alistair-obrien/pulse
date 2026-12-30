@@ -46,7 +46,7 @@ export const metricsRegistry = {
         defaultValue: { text: "", intention: "" } as ReportReflection,
     },
     "DeviceHistory": {
-        defaultValue: {} as Record<string, DayValues>,
+        defaultValue: {} as Record<string, DayValues & { hevyWorkouts?: number }>,
     },
     "Report": {
         defaultValue: {} as ReportStats,
@@ -62,6 +62,9 @@ export const metricsRegistry = {
     },
 
     // Body
+    "BodyMeasurements": {
+        defaultValue: {} as Record<string, number>,
+    },
     "Weight": {
         defaultValue: 0 as number,
     },

@@ -2,6 +2,10 @@ export const ActivityTypes = {
     Strength: "strengthTraining",
     Walking: "walking",
     Hiking: "hiking",
+    RowingMachine: "rowingMachine",
+    Swimming: "swimming",
+    Running: "running",
+    Cycling: "cycling",
     
     // // Old below
     // Cardio: "Cardio",

@@ -6,7 +6,7 @@ import type { SleepLogData } from "../../models/SleepLogData";
 import { getLocalDayUtcRange, periodKey, periods, toDateKey, type DateKey, type ReportPeriod } from "../../utils/DateUtils";
 
 // Services
-import type { DeviceMetricsSyncService, DeviceSyncResult } from "../DeviceMetricsSyncService";
+import type { BackfillDetails, DeviceMetricsSyncService, DeviceSyncResult } from "../DeviceMetricsSyncService";
 
 // Controllers
 import type { UserSession } from "../../UserSession";
@@ -14,7 +14,11 @@ import type { ActivityLogData } from "../../models/ActivityLogData";
 import { transformHEVYActivity } from "./ActivityTransformers.ts/HEVYActivityTransformer";
 
 interface HealthConnectPlugin {
-    readReport(options: { date: DateKey; months: number; backfill?: boolean }): Promise<Record<DateKey, DayValues>>;
+    readReport(options: { date: DateKey; months: number; hevyOnly: boolean; backfill: true; diagnostics: boolean }): Promise<{
+        days: Record<DateKey, DayValues>;
+        details?: Omit<BackfillDetails, "calorieDays">;
+    }>;
+    readReport(options: { date: DateKey; months: number; hevyOnly: boolean }): Promise<Record<DateKey, DayValues>>;
     isAvailable(): Promise<AvailabilityResult>;
 
     hasHealthConnectPermissions(): Promise<HasHealthConnectPermissionsResult>;
@@ -134,6 +138,7 @@ interface ReadRestingHeartRateResult {
 
 interface ReadActivityOptions {
     date: DateKey;
+    hevyOnly: boolean;
 }
 
 interface ReadActivityResult {
@@ -279,27 +284,35 @@ export class HealthConnectSyncService
         if (!await this.isAvailable()) throw new Error("Health Connect unavailable");
         const metrics = this.userSession.metrics;
         const date = year + "-01-01";
+        await metrics.load(date);
         const { granted } = await HealthConnect.requestHealthConnectPermissions({ history: true });
         if (!granted) return { days: 0, history: false };
-        const data = await HealthConnect.readReport({ date, months: 12, backfill: true });
+        const { days: data, details } = await HealthConnect.readReport({
+            date, months: 12, backfill: true, hevyOnly: metrics.hevyOnly, diagnostics: import.meta.env.VITE_ENVIRONMENT === "development"
+        });
         if (metrics !== this.userSession.metrics) throw new Error("Account changed");
 
-        await metrics.load(date);
         const history = { ...metrics.resolveMetric(date, "DeviceHistory") };
         const today = toDateKey(new Date());
         let days = 0;
         for (const [key, values] of Object.entries(data)) {
             if (!key.startsWith(year + "-") || key > today || !Object.keys(values).length) continue;
             // An empty workout day clears an old count without creating a new history entry.
-            if (values.workouts === 0 && Object.keys(values).length === 1 && !history[key]?.workouts) continue;
+            if (values.workouts === 0 && Object.keys(values).length === 1 && !history[key]?.workouts && !history[key]?.hevyWorkouts) continue;
             history[key] = { ...history[key], ...values };
+            if (metrics.hevyOnly && values.workouts != null) history[key].hevyWorkouts = values.workouts;
             days++;
         }
         if (days) {
             await metrics.setDeviceMetric(date, "DeviceHistory", history);
             this.reports.clear();
         }
-        return { days, history: granted };
+        return {
+            days, history: granted,
+            details: details && {
+                ...details, calorieDays: Object.keys(data).filter(key => data[key].calories != null).sort()
+            }
+        };
     }
 
     async readReport(date: DateKey, period: ReportPeriod) {
@@ -307,12 +320,13 @@ export class HealthConnectSyncService
         if (!paused && !await this.isAvailable()) return {};
         this.checkOwner();
         // Adjacent reports share a comparison period. Reuse both in-flight and recent reads while browsing.
-        const key = period + date;
+        const hevyOnly = this.userSession.metrics.hevyOnly;
+        const key = period + date + (hevyOnly ? ":hevy" : "");
         const cached = this.reports.get(key);
         if (cached && Date.now() - cached.loadedAt < 120_000) return cached.request;
         if (paused) throw new Error("Device refresh paused");
 
-        const request = HealthConnect.readReport({ date, months: periods[period].months });
+        const request = HealthConnect.readReport({ date, months: periods[period].months, hevyOnly });
         this.reports.set(key, { loadedAt: Date.now(), request });
         try {
             return await request;
@@ -383,7 +397,7 @@ export class HealthConnectSyncService
             }),
             read("nutrition", () => HealthConnect.readNutrition({ date: dateKey })),
             read("exercise", async () => {
-                const { activities } = await HealthConnect.readActivities({ date: dateKey });
+                const { activities } = await HealthConnect.readActivities({ date: dateKey, hevyOnly: metrics.hevyOnly });
                 return { sessions: activities, groups: this.aggregateActivities(activities) };
             })
         ]);
@@ -410,7 +424,8 @@ export class HealthConnectSyncService
             // Count sessions before Hevy exercises are split or grouped for display.
             if (activities.status === "fulfilled") {
                 const count = activities.value.sessions.length;
-                if (count !== (day?.workouts ?? 0)) day = { ...day, workouts: count };
+                const field = metrics.hevyOnly ? "hevyWorkouts" : "workouts";
+                if (count !== (day?.[field] ?? 0)) day = { ...day, [field]: count };
             }
             // Moving the last meal leaves no report bucket to replace today's backfill.
             if (healthData.nutrition && dateKey === toDateKey(new Date()) && day?.calories != null) {
@@ -425,7 +440,7 @@ export class HealthConnectSyncService
             return { failed: [], error: { stage: "save", code: readFailureCode(error) } };
         }
         for (const period of ["month", "quarter", "year"] as const) {
-            this.reports.delete(period + periodKey(date, period));
+            this.reports.delete(period + periodKey(date, period) + (metrics.hevyOnly ? ":hevy" : ""));
         }
 
         const result: DeviceSyncResult = { failed: [] };

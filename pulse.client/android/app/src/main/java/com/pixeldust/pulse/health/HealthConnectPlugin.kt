@@ -299,6 +299,9 @@ class HealthConnectPlugin : Plugin() {
     private fun ExerciseSessionRecord.isAutomatic(): Boolean =
         metadata.recordingMethod == Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED
 
+    private fun ExerciseSessionRecord.includeWorkout(hevyOnly: Boolean): Boolean =
+        !isAutomatic() && (!hevyOnly || metadata.dataOrigin.packageName == "com.hevy")
+
     private suspend fun readWorkoutCandidates(first: LocalDate, until: LocalDate): List<ExerciseSessionRecord> {
         return readRecords(
             ExerciseSessionRecord::class,
@@ -310,12 +313,20 @@ class HealthConnectPlugin : Plugin() {
     fun readReport(call: PluginCall) = launchPluginCall(call) {
         val months = call.getInt("months") ?: 1
         require(months == 1 || months == 3 || months == 12)
-        coroutineScope {
-            loadReport(LocalDate.parse(call.getString("date")!!), months, call.getBoolean("backfill") == true)
+        val backfill = call.getBoolean("backfill") == true
+        val details = if (backfill && call.getBoolean("diagnostics") == true) JSObject() else null
+        val days = coroutineScope {
+            loadReport(LocalDate.parse(call.getString("date")!!), months, backfill, details, call.getBoolean("hevyOnly") == true)
+        }
+        if (!backfill) days else JSObject().apply {
+            put("days", days)
+            if (details != null) put("details", details)
         }
     }
 
-    private suspend fun CoroutineScope.loadReport(first: LocalDate, months: Int, backfill: Boolean): JSObject {
+    private suspend fun CoroutineScope.loadReport(
+        first: LocalDate, months: Int, backfill: Boolean, details: JSObject?, hevyOnly: Boolean
+    ): JSObject {
         val client = HealthConnectClient.getOrCreate(context)
         val granted = client.permissionController.getGrantedPermissions()
         fun canRead(type: KClass<out Record>) = HealthPermission.getReadPermission(type) in granted
@@ -377,9 +388,20 @@ class HealthConnectPlugin : Plugin() {
             // Explicit zeroes supersede stale counts after a move. Without history access
             // only clear complete days guaranteed to be inside the default read window.
             // Keep days with only automatic sessions so a refresh clears their previous counts.
-            val counts = sessions.groupBy { it.localStartDate() }
+            val byDate = sessions.groupBy { it.localStartDate() }
                 .filterKeys { it >= first && it < until }
-                .mapValues { (_, records) -> records.count { !it.isAutomatic() } }
+            val counts = byDate.mapValues { (_, records) -> records.count { it.includeWorkout(hevyOnly) } }
+            if (details != null) {
+                val sources = JSObject()
+                byDate.values.flatten().groupBy { it.metadata.dataOrigin.packageName }.forEach { (source, records) ->
+                    sources.put(source, JSObject().apply {
+                        put("counted", records.count { it.includeWorkout(hevyOnly) })
+                        put("automatic", records.count { it.isAutomatic() })
+                        put("unknown", records.count { it.metadata.recordingMethod == Metadata.RECORDING_METHOD_UNKNOWN })
+                    })
+                }
+                details.put("sources", sources)
+            }
             val readableFrom = if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
                 first else minOf(LocalDate.now().minusDays(29), counts.keys.minOrNull() ?: until)
             var date = first
@@ -395,6 +417,26 @@ class HealthConnectPlugin : Plugin() {
             val row = day(session.endTime)
             val seconds = ChronoUnit.SECONDS.between(session.startTime, session.endTime)
             row.put("sleep", row.optDouble("sleep", 0.0) + seconds / 3600.0)
+        }
+        // One raw record can reveal an earlier start than the grouped nutrition totals.
+        if (details != null && canRead(NutritionRecord::class)) {
+            try {
+                val earliest = client.readRecords(ReadRecordsRequest(
+                    NutritionRecord::class, TimeRangeFilter.between(first.atStartOfDay(), until.atStartOfDay()),
+                    ascendingOrder = true, pageSize = 1
+                )).records.firstOrNull()
+                details.put("nutrition", JSObject().apply {
+                    if (earliest != null) {
+                        val date = earliest.startTime.atZone(earliest.startZoneOffset ?: zone).toLocalDate()
+                        put("date", date.toString())
+                        put("source", earliest.metadata.dataOrigin.packageName)
+                        put("hasCalories", earliest.energy != null)
+                    }
+                })
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                details.put("nutritionError", readFailureCode(error))
+            }
         }
         return JSObject().apply { days.forEach { (date, row) -> put(date.toString(), row) } }
     }
@@ -458,11 +500,12 @@ class HealthConnectPlugin : Plugin() {
 
         val date = LocalDate.parse(call.getString("date")!!)
         val records = readWorkoutCandidates(date, date.plusDays(1))
+        val hevyOnly = call.getBoolean("hevyOnly") == true
 
         val activities = JSArray()
 
         for (record in records) {
-            if (record.localStartDate() != date || record.isAutomatic()) continue
+            if (record.localStartDate() != date || !record.includeWorkout(hevyOnly)) continue
             val activity = JSObject()
 
             val durationMinutes =

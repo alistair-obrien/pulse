@@ -29,6 +29,7 @@
     line-height: 1.6;
     margin: 0 0 22px;
     overflow-wrap: anywhere;
+    white-space: pre-line;
 }
 
 .settings-dialog .dialog-mark {

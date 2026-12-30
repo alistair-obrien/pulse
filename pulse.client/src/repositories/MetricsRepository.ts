@@ -14,6 +14,7 @@ export class MetricsRepository {
  
     private readonly userEditsStore:MetricRecordStore;
     private readonly cache: MetricCache;
+    get hevyOnly() { return this.cache.hevyOnly; }
 
     constructor(appConfig:PulseAppConfig, prefix:string) {
         this.storagePrefix = `pulse_${appConfig.environment}:${prefix}`
@@ -52,12 +53,10 @@ export class MetricsRepository {
         id: K
     ): MetricTypes[K] {
         const defaultValue = metricsRegistry[id].defaultValue as MetricTypes[K];
-        return sanitizeMetric(
-            this.userEditsStore.Get(date, id)?.metricData
-                ?? this.cache.get("device", date, id)
-                ?? this.cache.get("cloud", date, id),
-            defaultValue
-        );
+        const value = this.getLocalMetric(date, id) ?? this.cache.get("cloud", date, id);
+        if (this.hevyOnly && id === "Activities" && Array.isArray(value))
+            return sanitizeMetric(value.filter(activity => "source" in activity && activity.source === "com.hevy"), defaultValue);
+        return sanitizeMetric(value, defaultValue);
     }
 
     resolveMetrics<const T extends readonly MetricTypeId[]>(
@@ -85,12 +84,22 @@ export class MetricsRepository {
         this.userEditsStore.Set(date, id, value);
     }
 
+    getLocalMetric<K extends MetricTypeId>(date: DateKey, id: K): MetricTypes[K] | undefined {
+        return this.getMetricToUpload(date, id) ?? this.cache.get("import", date, id);
+    }
+
     getMetricToUpload<K extends MetricTypeId>(
         date: DateKey,
         id: K
     ): MetricTypes[K] | undefined {
-        return this.userEditsStore.Get(date, id)?.metricData
-            ?? this.cache.get("device", date, id);
+        const edit = this.userEditsStore.Get(date, id);
+        if (edit) return edit.metricData;
+        // An empty Health Connect day returns four zeroes. Keep imported totals local
+        // and don't upload those empty readings over an imported day.
+        if (this.cache.get("import", date, id) !== undefined &&
+            (!id.startsWith("Nutrition_") || !this.cache.get("device", date, "Nutrition_Calories")))
+            return undefined;
+        return this.cache.get("device", date, id);
     }
 
     setCloudMetric<K extends MetricTypeId>(
@@ -111,6 +120,10 @@ export class MetricsRepository {
 
     saveDeviceReadings(readings: MetricReading[]) {
         return this.cache.save(readings.map(reading => ({ ...reading, source: "device" })));
+    }
+
+    saveImportedReadings(readings: MetricReading[]) {
+        return this.cache.save(readings.map(reading => ({ ...reading, source: "import" })));
     }
 
     saveCloudMetrics(date: DateKey, values: Partial<MetricTypes>, ids: readonly MetricTypeId[]) {

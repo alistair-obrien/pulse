@@ -12,7 +12,9 @@ import { MeScreen, MeScreenModel } from "../ui/screens/Me";
 import { ProfileThumbnailModel } from "../ui/components/ProfileThumbnail";
 import { activityThemes, myDayThemes, type UserSession } from "../UserSession";
 import type { CloudSyncService } from "../services/CloudSyncService";
-import type { DeviceMetricsSyncService } from "../services/DeviceMetricsSyncService";
+import type { CsvImport } from "../services/CsvImport";
+import type { BackfillDetails, DeviceMetricsSyncService } from "../services/DeviceMetricsSyncService";
+import { fromDateKey, toDateKey } from "../utils/DateUtils";
 import type { ImageService } from "../services/ImageService";
 
 const loginProviderNames: Record<string, string> = {
@@ -114,6 +116,11 @@ export class MeController {
                 onClick: () => this.openBackfill()
             }));
         }
+
+        connections.content.push(new SettingRowModel({
+            labelStr: "Import CSV", iconClass: ICONS.Import,
+            value: "Cronometer · Hevy", onClick: () => this.selectCsv()
+        }));
 
         this.externalAPIServices.forEach(service => {
             const title = `${service.name} API key`;
@@ -237,6 +244,85 @@ export class MeController {
         }));
     }
 
+    private selectCsv() {
+        const metrics = this.userSession.metrics;
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".csv,text/csv,text/plain,application/vnd.ms-excel";
+        input.onchange = async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            try {
+                const [csv, { parseCsv }] = await Promise.all([file.text(), import("../services/CsvImport")]);
+                if (metrics === this.userSession.metrics) this.previewCsv(parseCsv(csv));
+            } catch (error) {
+                if (metrics === this.userSession.metrics) this.screen.dialog.update(new SettingsDialogModel({
+                    state: "error", title: "Couldn’t import CSV",
+                    message: error instanceof Error ? error.message : "Choose a Cronometer or Hevy export."
+                }));
+            }
+        };
+        input.click();
+    }
+
+    private previewCsv(data: CsvImport) {
+        const metrics = this.userSession.metrics;
+        const dialog = this.screen.dialog;
+        const { dates, count, kind, skipped } = data;
+        const format = (key: string) => fromDateKey(key).toLocaleDateString("en-GB", {
+            day: "numeric", month: "short", year: "numeric"
+        });
+        const last = dates.at(-1)!;
+        const today = toDateKey(new Date());
+        const range = dates.length === 1 ? format(last) : format(dates[0]) + " – " + format(last);
+        const unit = kind === "workouts" ? "workout" : "day";
+        const total = count + " " + unit + (count === 1 ? "" : "s");
+        const notes = {
+            nutrition: "Cronometer calories, protein, total carbs and fat fill gaps in Health Connect. Manual edits take priority.",
+            workouts: "Use Hevy only for workouts. Dates without workouts in this range become rest days. Future workouts sync from Hevy via Health Connect.",
+            measurements: "Show Hevy measurements in My Day and use weight and body fat in reports. Manual report entries take priority."
+        };
+        const save = async (throughToday: boolean) => {
+            if (metrics !== this.userSession.metrics) return dialog.close();
+            const progress = new SettingsDialogModel({ state: "busy", title: "Importing " + kind + "…", dismissLabel: "Hide" });
+            dialog.update(progress);
+            try {
+                const readings = [...data.readings];
+                if (throughToday) {
+                    const d = fromDateKey(last);
+                    while (toDateKey(d) < today) {
+                        d.setDate(d.getDate() + 1);
+                        const date = toDateKey(d);
+                        readings.push({ date, id: "WorkoutCount", value: 0 }, { date, id: "Activities", value: [] });
+                    }
+                }
+                await metrics.saveImportedReadings(readings);
+                if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
+                    state: "success", title: "Imported " + total,
+                    message: "Saved on this device for My Day and your reports." +
+                        (throughToday ? " Rest days included through " + format(today) + "." : "")
+                }));
+            } catch {
+                if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
+                    state: "error", title: "Couldn’t save " + kind,
+                    message: "Check available device storage and try again."
+                }));
+            }
+        };
+        const actions = [new ActionButtonModel({
+            labelStr: "Import " + kind, iconClass: ICONS.Import, onClick: () => save(false)
+        })];
+        if (kind === "workouts" && last < today) actions.push(new ActionButtonModel({
+            labelStr: "Import with rest days through today", iconClass: ICONS.Monthly, onClick: () => save(true)
+        }));
+        dialog.update(new SettingsDialogModel({
+            title: "Import " + total + "?",
+            message: range + "\n" + (skipped ? "Skipped " + skipped + " empty or future " + (skipped === 1 ? "day." : "days.") + "\n" : "") +
+                notes[kind] + " Saved on this device only.",
+            dismissLabel: "Cancel", actions
+        }));
+    }
+
     private openBackfill() {
         const dialog = this.screen.dialog;
         if (this.backfillDialog) {
@@ -267,6 +353,28 @@ export class MeController {
         dialog.update(picker);
     }
 
+    private backfillDetails({ nutrition, nutritionError, calorieDays, sources }: BackfillDetails) {
+        const day = (date: string) => fromDateKey(date).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+        const lines = [
+            nutritionError ? "Nutrition check failed (" + nutritionError + ")." :
+                !nutrition ? "No nutrition access." :
+                nutrition.date ? "First nutrition entry on " + day(nutrition.date) + " from " + nutrition.source +
+                    (nutrition.hasCalories ? " with calories." : " without calories.") : "No nutrition entries found.",
+            calorieDays.length ? "Calorie totals for " + calorieDays.length + (calorieDays.length === 1 ? " day" : " days") +
+                " starting " + day(calorieDays[0]) + "." : "No calorie totals."
+        ];
+        if (!sources) lines.push("No exercise access.");
+        else if (!Object.keys(sources).length) lines.push("No workouts found.");
+        else {
+            lines.push("Workouts by app");
+            for (const [source, count] of Object.entries(sources)) {
+                lines.push(source + " · " + count.counted + " counted (" + count.unknown +
+                    " with unknown method), " + count.automatic + " automatic excluded.");
+            }
+        }
+        return lines.join("\n");
+    }
+
     private async backfill(year: number) {
         const service = this.deviceMetricsSyncService;
         if (!service?.backfill || this.backfillDialog) return;
@@ -279,12 +387,13 @@ export class MeController {
         dialog.update(progress);
         this.refresh();
         try {
-            const { days, history } = await service.backfill(year);
+            const { days, history, details } = await service.backfill(year);
             if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
                 title: !history ? "History access unavailable" :
                     days ? "Imported " + days + (days === 1 ? " day" : " days") : "No readings found",
                 state: days ? "success" : undefined,
                 message: !history ? "To import a year, allow Pulse to read past data in Health Connect if your device supports it." :
+                    details ? this.backfillDetails(details) :
                     days ? "Your reports can now use these readings for " + year + "." : "Check your Health Connect permissions and the selected year."
             }));
         } catch {

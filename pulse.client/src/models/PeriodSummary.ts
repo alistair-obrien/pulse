@@ -18,7 +18,7 @@ export type ReportStats = Partial<Record<StatId, {
 }>>;
 
 export type DayValues = Partial<Record<StatId, number>>;
-export type BodyReadings = Partial<Record<"height" | "weight" | "bodyFat", { date: DateKey; value: number }>>;
+export type BodyReadings = Partial<Record<"height" | "weight" | "bodyFat", { date: DateKey; value: number; source?: "Hevy" }>>;
 export type ReportInput = "height" | "weight" | "bodyFat" | "visceralFat" | "distance" | "calorieGoal" | "proteinGoal";
 
 export interface ReportReflection {
@@ -91,7 +91,7 @@ export function buildSummary(date: DateKey, period: ReportPeriod, metrics: Metri
     }
 
     function read<K extends keyof MetricTypes>(key: DateKey, id: K): MetricTypes[K] {
-        return metrics.getMetricToUpload(key, id) ?? cloud?.[key]?.[id] ?? metrics.resolveMetric(key, id);
+        return metrics.getLocalMetric(key, id) ?? cloud?.[key]?.[id] ?? metrics.resolveMetric(key, id);
     }
 
     // Accumulate from logged days, so short and partially logged months have the right weight.
@@ -121,19 +121,33 @@ export function buildSummary(date: DateKey, period: ReportPeriod, metrics: Metri
                 logged[id] = (logged[id] ?? 0) + 1;
             }
 
-            const weight = health?.weight ?? read(key, "Weight");
+            const body = metrics.getLocalMetric(key, "BodyMeasurements");
+            const weight = body?.weight_kg ?? health?.weight ?? read(key, "Weight");
             if (weight > 0) {
                 point.weight = weight;
-                if (current && readings.weight && key > readings.weight.date) delete readings.weight;
+                if (current && body?.weight_kg && key >= (readings.weight?.date ?? ""))
+                    readings.weight = { date: key, value: weight, source: "Hevy" };
+                else if (current && readings.weight && key > readings.weight.date) delete readings.weight;
             }
             if (health?.height) point.height = health.height;
-            if (health?.bodyFat) point.bodyFat = health.bodyFat;
+            const bodyFat = body?.fat_percent ?? health?.bodyFat;
+            if (bodyFat) {
+                point.bodyFat = bodyFat;
+                if (current && body?.fat_percent && key >= (readings.bodyFat?.date ?? ""))
+                    readings.bodyFat = { date: key, value: bodyFat, source: "Hevy" };
+            }
 
             // Daily metrics use zero for missing data. Health Connect can report an explicit zero.
             add("steps", health?.steps ?? (read(key, "Steps") || undefined));
             add("distance", health?.distance);
             add("restingHeartRate", health?.restingHeartRate ?? (read(key, "RestingHeartRate") || undefined));
-            add("workouts", health?.workouts ?? (read(key, "Activities").length || undefined));
+            const sessions = metrics.getLocalMetric(key, "WorkoutCount") ?? health?.workouts;
+            if (sessions != null) add("workouts", sessions);
+            else {
+                const activities = read(key, "Activities");
+                const count = metrics.hevyOnly ? activities.filter(item => item.source === "com.hevy").length : activities.length;
+                add("workouts", count || undefined);
+            }
             add("sleep", health?.sleep ?? (read(key, "Sleep").reduce((total, log) => total + log.sleepHours, 0) || undefined));
             add("calories", health?.calories ?? (read(key, "Nutrition_Calories") || undefined));
             add("protein", health?.protein ?? (read(key, "Nutrition_Protein") || undefined));

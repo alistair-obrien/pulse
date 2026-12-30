@@ -2,7 +2,7 @@ import type { MetricTypeId, MetricTypes } from "../../models/MetricRegistry";
 import type { DateKey } from "../../utils/DateUtils";
 import { DataStore } from "../DataStore";
 
-type Source = "device" | "cloud";
+type Source = "device" | "cloud" | "import";
 export type MetricReading = {
     date: DateKey;
     id: MetricTypeId;
@@ -28,6 +28,8 @@ function openDatabase() {
 
 // One row per metric keeps a steps update from rewriting a day's photos.
 export class MetricCache extends DataStore {
+    private hevyImported = false;
+    get hevyOnly() { return this.hevyImported; }
     private ready?: Promise<IDBDatabase>;
     private readonly days = new Map<DateKey, Map<string, Entry["value"]>>();
     private readonly loaded = new Map<DateKey, DateKey>();
@@ -41,6 +43,11 @@ export class MetricCache extends DataStore {
 
     private async migrate() {
         const db = await openDatabase();
+        const preference = db.transaction(storeName).objectStore(storeName).get([this.storagePrefix, "hevyOnly"]);
+        this.hevyImported = await new Promise<boolean>((resolve, reject) => {
+            preference.onsuccess = () => resolve(preference.result === true);
+            preference.onerror = () => reject(preference.error);
+        });
         const originals = new Map<string, string>();
         const entries: Entry[] = [];
         for (const key of Object.keys(localStorage)) {
@@ -73,12 +80,17 @@ export class MetricCache extends DataStore {
     }
 
     private write(db: IDBDatabase, entries: Entry[], options?: IDBTransactionOptions) {
+        const hevy = entries.some(entry => entry.source === "import" && entry.id === "WorkoutCount");
         return new Promise<void>((resolve, reject) => {
             const transaction = db.transaction(storeName, "readwrite", options);
             const store = transaction.objectStore(storeName);
-            transaction.oncomplete = () => resolve();
+            transaction.oncomplete = () => {
+                if (hevy) this.hevyImported = true;
+                resolve();
+            };
             transaction.onabort = () => reject(transaction.error);
             try {
+                if (hevy) store.put(true, [this.storagePrefix, "hevyOnly"]);
                 for (const entry of entries)
                     store.put(entry, [this.storagePrefix, entry.date, entry.id, entry.source]);
             } catch (error) {
@@ -114,8 +126,12 @@ export class MetricCache extends DataStore {
         });
     }
 
-    getRecordedDates() {
-        return this.days.keys();
+    *getRecordedDates() {
+        for (const [date, entries] of this.days) {
+            // The yearly backfill lives under January 1, which may have no readings of its own.
+            if (entries.size === 1 && entries.has("device:DeviceHistory")) continue;
+            yield date;
+        }
     }
 
     get<K extends MetricTypeId>(source: Source, date: DateKey, id: K) {
