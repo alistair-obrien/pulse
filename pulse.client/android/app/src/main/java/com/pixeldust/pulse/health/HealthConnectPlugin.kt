@@ -39,6 +39,7 @@ import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.aggregate.AggregateMetric
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
@@ -295,6 +296,9 @@ class HealthConnectPlugin : Plugin() {
     private fun ExerciseSessionRecord.localStartDate(): LocalDate =
         startTime.atZone(startZoneOffset ?: ZoneId.systemDefault()).toLocalDate()
 
+    private fun ExerciseSessionRecord.isAutomatic(): Boolean =
+        metadata.recordingMethod == Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED
+
     private suspend fun readWorkoutCandidates(first: LocalDate, until: LocalDate): List<ExerciseSessionRecord> {
         return readRecords(
             ExerciseSessionRecord::class,
@@ -372,8 +376,10 @@ class HealthConnectPlugin : Plugin() {
         workouts.await()?.let { sessions ->
             // Explicit zeroes supersede stale counts after a move. Without history access
             // only clear complete days guaranteed to be inside the default read window.
-            val counts = sessions.groupingBy { it.localStartDate() }.eachCount()
+            // Keep days with only automatic sessions so a refresh clears their previous counts.
+            val counts = sessions.groupBy { it.localStartDate() }
                 .filterKeys { it >= first && it < until }
+                .mapValues { (_, records) -> records.count { !it.isAutomatic() } }
             val readableFrom = if (HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted)
                 first else minOf(LocalDate.now().minusDays(29), counts.keys.minOrNull() ?: until)
             var date = first
@@ -456,7 +462,7 @@ class HealthConnectPlugin : Plugin() {
         val activities = JSArray()
 
         for (record in records) {
-            if (record.localStartDate() != date) continue
+            if (record.localStartDate() != date || record.isAutomatic()) continue
             val activity = JSObject()
 
             val durationMinutes =
