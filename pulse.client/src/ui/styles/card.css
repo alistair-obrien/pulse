@@ -34,3 +34,34 @@
 .card-header.id-header {
     color: var(--primary-text);
 }
+
+.card > h3.illustrated {
+    position: relative;
+    margin: -8px -8px -10px;
+    padding: 8px;
+    box-sizing: border-box;
+    aspect-ratio: 5.5;
+    border-radius: 7px 7px 0 0;
+    overflow: hidden;
+    color: #537050;
+}
+
+.illustrated::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 12%;
+    background: var(--header-art) right top / 100% 100% no-repeat;
+    mask-image: linear-gradient(to right, transparent max(18%, 82px), black max(42%, 124px)),
+                linear-gradient(to bottom, black 60%, transparent);
+    mask-composite: intersect;
+    pointer-events: none;
+}
+
+.illustrated .card-header {
+    position: relative;
+}
+
+.illustrated ~ * {
+    --secondary-muted-text: var(--secondary-text);
+    --accent-primary: #33777d;
+}

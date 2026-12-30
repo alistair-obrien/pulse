@@ -26,6 +26,7 @@ export const ICONS = {
     SettingsHealth: "ri-heart-pulse-line",
     SettingsPhoto: "ri-image-line",
     SettingsTheme: "ri-palette-line",
+    SettingsLandscape: "ri-landscape-line",
     SettingsName: "ri-user-line",
     SettingsNext: "ri-arrow-right-s-line",
     Loading: "ri-loader-4-line",
@@ -67,6 +68,12 @@ export const ICONS = {
     RestingHeartRate: "ri-hearts-fill",
     Steps: "ri-footprint-fill",
 
+    // Nutrition
+    Calories: "ri-fire-fill",
+    Protein: "ri-bowl-fill",
+    Carbs: "ri-bread-fill",
+    Fat: "ri-drop-fill",
+
 
     EditTextField: "ri-edit-2-fill",
 
@@ -82,8 +89,9 @@ export const ICONS = {
     Me: "ri-seedling-fill",
 
     //Workout Types
-    Strength: "ri-image-circle-ai-fill",
-    Cardio: "ri-sun-foggy-fill",
+    Strength: "metric-strength",
+    Swimming: "metric-swimming",
+    Cardio: "ri-heart-pulse-fill",
     Sports: "ri-heart-pulse-fill",
     HIIT: "ri-heart-pulse-fill",
     FlexibilityMobility: "ri-heart-pulse-fill",

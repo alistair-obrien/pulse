@@ -110,3 +110,13 @@
     object-fit: contain;
     border-radius: 0;
 }
+
+.preview-choice small img:only-child {
+    width: 100%;
+    object-fit: cover;
+    border-radius: 7px;
+}
+
+.preview-choice small:not(:has(img)) {
+    justify-content: flex-start;
+}

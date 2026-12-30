@@ -1,28 +1,10 @@
 import { Component, ComponentModel } from "./Component";
 import { TimeSpan, TimeSpanModel } from "./TimeSpan";
 import type { ActivityTheme } from "../../UserSession";
-
-// Device providers use different names for the same activity.
-const activityIcons: Record<string, string[]> = {
-    strengthTraining: ["weightlifting", "functionalStrengthTraining", "traditionalStrengthTraining", "calisthenics"],
-    walking: [],
-    running: ["runningTreadmill"],
-    swimming: ["swimmingPool", "swimmingOpenWater", "waterFitness", "scubaDiving", "surfing"],
-    hiking: ["climbing", "rockClimbing", "snowshoeing"],
-    cycle: ["cycling", "bikingStationary", "handCycling"],
-    cardio: ["mixedCardio", "highIntensityIntervalTraining", "elliptical", "stairClimbing", "stairClimbingMachine", "bootCamp"],
-    yoga: ["pilates", "stretching", "flexibility"],
-    dance: ["dancing", "cardioDance", "socialDance"],
-    meditation: ["guidedBreathing", "mindAndBody"],
-    rowing: ["rowingMachine", "paddling", "paddleSports"],
-    skiing: ["crossCountrySkiing", "downhillSkiing", "snowboarding"],
-    nap: ["sleep"],
-    soccer: [],
-    tennis: ["tableTennis", "racquetball", "badminton", "squash", "pickleball"]
-};
+import { workoutIcon } from "./WORKOUT_ICONS";
 
 export function activityImage(theme: ActivityTheme, type: string): string {
-    const icon = Object.keys(activityIcons).find(key => key === type || activityIcons[key].includes(type)) ?? "other";
+    const icon = workoutIcon(type).key;
     if (theme === "Classic") {
         const classic = icon === "soccer" || icon === "tennis" ? "other" : icon;
         return `/activity icons/${classic}.png`;
@@ -79,7 +61,7 @@ export class ActivityCard extends Component<ActivityCardModel> {
     }
 
     render() {
-        this.name.textContent = this.getActivityHumanName(this.model.name);
+        this.name.textContent = activityName(this.model.name);
 
         this.root.classList.toggle("origami", this.model.theme !== "Classic");
         this.image.onerror = () => {
@@ -92,23 +74,23 @@ export class ActivityCard extends Component<ActivityCardModel> {
 
         this.duration.update(this.model.duration);
     }
+}
 
-    private getActivityHumanName(activityType: string): string {
+export function activityName(activityType: string): string {
 
-        switch (activityType) {
-            case "strengthTraining": return "Strength";
-            case "weightlifting": return "Weights";
-            case "swimmingPool": return "Pool swim";
-            case "swimmingOpenWater": return "Open water";
-            case "runningTreadmill": return "Treadmill";
-            case "bikingStationary": return "Indoor bike";
-            case "highIntensityIntervalTraining": return "HIIT";
-            case "stairClimbing": return "Stairs";
-            case "rowingMachine": return "Indoor row";
-        }
-
-        return activityType
-            .replace(/([a-z])([A-Z])/g, "$1 $2")
-            .replace(/^./, char => char.toUpperCase());
+    switch (activityType) {
+        case "strengthTraining": return "Strength";
+        case "weightlifting": return "Weights";
+        case "swimmingPool": return "Pool swim";
+        case "swimmingOpenWater": return "Open water";
+        case "runningTreadmill": return "Treadmill";
+        case "bikingStationary": return "Indoor bike";
+        case "highIntensityIntervalTraining": return "HIIT";
+        case "stairClimbing": return "Stairs";
+        case "rowingMachine": return "Indoor row";
     }
+
+    return activityType
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/^./, char => char.toUpperCase());
 }

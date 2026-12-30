@@ -256,6 +256,21 @@ h3 {
     color: var(--secondary-icon)
 }
 
+.daily-activities .metric-card i:not([class=""]) {
+    height: 1em;
+    line-height: 1;
+}
+
+.metric-strength,
+.metric-swimming {
+    width: 1em;
+    background: currentColor;
+    mask: var(--metric-symbol) center / contain no-repeat;
+}
+
+.metric-strength { --metric-symbol: url("../assets/strength.svg"); }
+.metric-swimming { --metric-symbol: url("../assets/swimming.svg"); }
+
 .header .date-row {
     grid-row: 2;
     padding-left: 24px;
@@ -632,6 +647,22 @@ h3 {
     align-items: flex-start;
     gap: 8px;
     flex-wrap: wrap;
+}
+
+.daily-activities {
+    display: flex;
+    justify-content: space-around;
+    flex-wrap: wrap;
+    gap: 8px 4px;
+}
+
+.daily-activities .metric-card {
+    flex: 1 0 calc(25% - 4px);
+    min-width: 0;
+}
+
+.daily-activities .metric-label-text {
+    overflow-wrap: anywhere;
 }
 
 .activity-card {

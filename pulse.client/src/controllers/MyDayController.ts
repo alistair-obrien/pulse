@@ -12,7 +12,7 @@ import type { ImageService } from "../services/ImageService";
 // Components
 import { ActionButtonModel } from "../ui/components/ActionButton";
 import { CardModel } from "../ui/components/Card";
-import { CardHeaderModel } from "../ui/components/CardHeader";
+import { CardHeaderModel, myDayArt } from "../ui/components/CardHeader";
 import { DivModel } from "../ui/components/Div";
 import { HeroAreaModel } from "../ui/components/HeroArea";
 import { ICONS } from "../ui/components/ICONS";
@@ -36,7 +36,8 @@ import { SettingsDialogModel } from "../ui/components/SettingsDialog";
 import { MetricTextInputFieldModel } from "../ui/components/MetricTextInputField";
 import { DateRowModel } from "../ui/components/DateRow";
 import { PublishButtonModel } from "../ui/components/PublishButton";
-import { ActivityCardModel } from "../ui/components/ActivityCardModel";
+import { workoutIcon } from "../ui/components/WORKOUT_ICONS";
+import { ActivityCardModel, activityName } from "../ui/components/ActivityCardModel";
 import { SnapshotImageModel } from "../ui/components/SnapshotImage";
 import { ImageSlideGalleryModel } from "../ui/components/SnapshotImageGallery";
 import { ContextMenuModel } from "../ui/components/ContextMenu";
@@ -258,11 +259,17 @@ export class MyDayController {
         //     })
         // );
 
+        const theme = this.userSession.myDayTheme;
+        const illustrated = theme !== "Classic";
+        const showIcons = illustrated && this.userSession.metricIcons;
+
         // >>> Reflection Card <<<
         const reflectionsCard = new CardModel({
             content: []
         });
-        reflectionsCard.content.push(new CardHeaderModel({ title: "Reflections", iconClass: ICONS.Reflection }));
+        reflectionsCard.content.push(new CardHeaderModel({
+            title: "Reflections", iconClass: ICONS.Reflection, imageUrl: myDayArt(theme, "reflections")
+        }));
         this.model.metricSectionCardModels.push(reflectionsCard);
         
         const textAreaModel = new MetricTextInputFieldModel({
@@ -278,7 +285,9 @@ export class MyDayController {
         const recoveryCardModel = new CardModel({
             content: []
         });
-        recoveryCardModel.content.push(new CardHeaderModel({ title: "Recovery", iconClass: ICONS.Recovery }));
+        recoveryCardModel.content.push(new CardHeaderModel({
+            title: "Recovery", iconClass: ICONS.Recovery, imageUrl: myDayArt(theme, "recovery")
+        }));
 
         const recoveryRowModel = new DivModel({ className: "row" });
         recoveryCardModel.content.push(recoveryRowModel);
@@ -302,7 +311,9 @@ export class MyDayController {
         const nutritionCardModel = new CardModel({
             content: []
         });
-        nutritionCardModel.content.push(new CardHeaderModel({ title: "Nutrition", iconClass: ICONS.Nutrition }));
+        nutritionCardModel.content.push(new CardHeaderModel({
+            title: "Nutrition", iconClass: ICONS.Nutrition, imageUrl: myDayArt(theme, "nutrition")
+        }));
         this.model.metricSectionCardModels.push(nutritionCardModel);
         
         const nutritionRowModel = new DivModel({ className: "row" });
@@ -312,7 +323,7 @@ export class MyDayController {
         calories = Math.round(calories);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Calories", 
-            iconClass: ICONS.None, 
+            iconClass: showIcons ? ICONS.Calories : ICONS.None,
             metricValue: new MetricTextModel({ 
                 value: calories.toLocaleString(), 
                 unit: "kcal" 
@@ -323,7 +334,7 @@ export class MyDayController {
         protein = Math.round(protein);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Protein", 
-            iconClass: ICONS.None, 
+            iconClass: showIcons ? ICONS.Protein : ICONS.None,
             metricValue: new MetricTextModel({ 
                 value: protein.toLocaleString(), 
                 unit: "g" 
@@ -334,7 +345,7 @@ export class MyDayController {
         carbs = Math.round(carbs);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Carbs", 
-            iconClass: ICONS.None, 
+            iconClass: showIcons ? ICONS.Carbs : ICONS.None,
             metricValue: new MetricTextModel({ 
                 value: carbs.toLocaleString(), 
                 unit: "g" 
@@ -345,7 +356,7 @@ export class MyDayController {
         fat = Math.round(fat);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Fat", 
-            iconClass: ICONS.None, 
+            iconClass: showIcons ? ICONS.Fat : ICONS.None,
             metricValue: new MetricTextModel({ 
                 value: fat.toLocaleString(), 
                 unit: "g" 
@@ -356,30 +367,41 @@ export class MyDayController {
         const activityCardModel = new CardModel({
             content: []
         });
-        activityCardModel.content.push(new CardHeaderModel({ title: "Activity", iconClass: ICONS.Activity }));
+        activityCardModel.content.push(new CardHeaderModel({
+            title: "Activity", iconClass: ICONS.Activity, imageUrl: myDayArt(theme, "activity")
+        }));
         this.model.metricSectionCardModels.push(activityCardModel);
     
         const activities = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Activities);
 
         if (activities.length > 0) {
-            const activitiesRowModel = new DivModel({ className: "activity-card-container" });
+            const activitiesRowModel = new DivModel({
+                className: illustrated ? "daily-activities" : "activity-card-container"
+            });
             activityCardModel.content.push(activitiesRowModel);
 
-            activities.forEach(element => {
-                activitiesRowModel.content.push(new ActivityCardModel({ 
-                    activityType: element.type,
+            for (const activity of activities) {
+                const duration = new TimeSpanModel({ time: activity.duration / 60 });
+                activitiesRowModel.content.push(illustrated ? new MetricCardModel({
+                    name: activityName(activity.type),
+                    iconClass: showIcons ? workoutIcon(activity.type).iconClass : ICONS.None,
+                    metricValue: duration
+                }) : new ActivityCardModel({
+                    activityType: activity.type,
                     theme: this.userSession.activityTheme,
-                    name: element.type,
-                    duration: new TimeSpanModel({ time: element.duration / 60 }) // Kind hacky tbh
+                    name: activity.type,
+                    duration
                 }));
-            });
+            }
         }
 
         // >>> Snapshot Gallery <<<
         const snapshotsCardModel = new CardModel({
             content: []
         });
-        snapshotsCardModel.content.push(new CardHeaderModel({ title: "Snapshots", iconClass: ICONS.Snapshots }));
+        snapshotsCardModel.content.push(new CardHeaderModel({
+            title: "Snapshots", iconClass: ICONS.Snapshots, imageUrl: myDayArt(theme, "snapshots")
+        }));
         this.model.metricSectionCardModels.push(snapshotsCardModel);
         
         const saveSnapshots = async (photos: { imageUrl: string }[]) => {

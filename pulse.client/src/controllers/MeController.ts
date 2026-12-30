@@ -3,14 +3,14 @@ import type { ExternalAPIMetricsSyncService } from "../services/ExternalAPIMetri
 import { ActionButtonModel } from "../ui/components/ActionButton";
 import { activityImage } from "../ui/components/ActivityCardModel";
 import { CardModel } from "../ui/components/Card";
-import { CardHeaderModel } from "../ui/components/CardHeader";
+import { CardHeaderModel, myDayArt } from "../ui/components/CardHeader";
 import { ICONS } from "../ui/components/ICONS";
 import { DivModel } from "../ui/components/Div";
 import { SettingRowModel } from "../ui/components/SettingRow";
 import { SettingsDialogModel } from "../ui/components/SettingsDialog";
 import { MeScreen, MeScreenModel } from "../ui/screens/Me";
 import { ProfileThumbnailModel } from "../ui/components/ProfileThumbnail";
-import { activityThemes, type UserSession } from "../UserSession";
+import { activityThemes, myDayThemes, type UserSession } from "../UserSession";
 import type { CloudSyncService } from "../services/CloudSyncService";
 import type { DeviceMetricsSyncService } from "../services/DeviceMetricsSyncService";
 import type { ImageService } from "../services/ImageService";
@@ -124,6 +124,7 @@ export class MeController {
             }));
         });
 
+        const illustrated = this.userSession.myDayTheme !== "Classic";
         const preferences = new CardModel({ content: [
             new SettingRowModel({
                 labelStr: "Display name",
@@ -143,12 +144,27 @@ export class MeController {
                 }
             }),
             new SettingRowModel({
-                labelStr: "Activity icons",
-                iconClass: ICONS.SettingsTheme,
-                value: this.userSession.activityTheme,
-                onClick: () => this.openActivityThemes()
+                labelStr: "My Day theme",
+                iconClass: ICONS.SettingsLandscape,
+                value: this.userSession.myDayTheme,
+                onClick: () => this.openDayThemes()
             })
         ]});
+        if (illustrated) {
+            preferences.content.push(new SettingRowModel({
+                labelStr: "Daily metric icons",
+                iconClass: ICONS.Unchecked,
+                value: this.userSession.metricIcons ? "On" : "Off",
+                isChecked: () => this.userSession.metricIcons,
+                onClick: () => this.saveAppearance(() => this.userSession.metricIcons = !this.userSession.metricIcons)
+            }));
+        }
+        preferences.content.push(new SettingRowModel({
+            labelStr: illustrated ? "Journey activity icons" : "Activity icons",
+            iconClass: ICONS.SettingsTheme,
+            value: this.userSession.activityTheme,
+            onClick: () => this.openActivityThemes()
+        }));
 
         this.model.menu.content.push(
             account,
@@ -170,30 +186,52 @@ export class MeController {
         this.screen.update(this.model);
     }
 
+    private saveAppearance(save: () => void) {
+        const dialog = this.screen.dialog;
+        try {
+            save();
+        } catch {
+            dialog.update(new SettingsDialogModel({
+                title: "Couldn’t save preference", state: "error",
+                message: "Check device storage and try again."
+            }));
+            return;
+        }
+        if (dialog.isOpen()) dialog.close();
+        this.refresh();
+    }
+
+    private openDayThemes() {
+        this.screen.dialog.update(new SettingsDialogModel({
+            title: "My Day theme",
+            message: "Choose artwork for your daily cards on this device.",
+            choices: myDayThemes.map(theme => {
+                const preview = myDayArt(theme, "reflections");
+                return new SettingRowModel({
+                    labelStr: theme,
+                    iconClass: ICONS.Unchecked,
+                    previewImages: preview ? [preview] : [],
+                    value: preview ? "" : "No artwork",
+                    isChecked: () => this.userSession.myDayTheme === theme,
+                    onClick: () => this.saveAppearance(() => this.userSession.myDayTheme = theme)
+                });
+            }),
+            dismissLabel: "Cancel"
+        }));
+    }
+
     private openActivityThemes() {
         const dialog = this.screen.dialog;
         const preview = ["strengthTraining", "walking", "running", "swimming"];
         dialog.update(new SettingsDialogModel({
             title: "Activity icons",
-            message: "Choose a theme for My Day and Journey on this device.",
+            message: "Choose activity icons for Journey and the Classic My Day theme.",
             choices: activityThemes.map(theme => new SettingRowModel({
                 labelStr: theme,
                 iconClass: ICONS.Unchecked,
                 previewImages: preview.map(type => activityImage(theme, type)),
                 isChecked: () => this.userSession.activityTheme === theme,
-                onClick: () => {
-                    try {
-                        this.userSession.activityTheme = theme;
-                    } catch {
-                        dialog.update(new SettingsDialogModel({
-                            title: "Couldn’t save theme", state: "error",
-                            message: "Your activity icons haven’t changed. Check device storage and try again."
-                        }));
-                        return;
-                    }
-                    dialog.close();
-                    this.refresh();
-                }
+                onClick: () => this.saveAppearance(() => this.userSession.activityTheme = theme)
             })),
             dismissLabel: "Cancel"
         }));
