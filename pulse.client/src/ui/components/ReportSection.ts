@@ -26,6 +26,22 @@ const labels: Partial<Record<StatId, string>> = {
     steps: "Daily steps", distance: "Daily distance", sleep: "Sleep per night", workouts: "Workouts"
 };
 
+// Keep the same scale across quarters and years, expanding only to include outliers.
+const trendRanges: Record<Exclude<StatId, "height">, [number, number]> = {
+    steps: [0, 15000],
+    distance: [0, 12],
+    workouts: [0, 31],
+    sleep: [4, 10],
+    restingHeartRate: [40, 100],
+    weight: [50, 110],
+    bodyFat: [10, 40],
+    visceralFat: [0, 20],
+    calories: [1500, 4000],
+    protein: [0, 250],
+    carbs: [0, 500],
+    fat: [0, 150]
+};
+
 export class ReportSectionModel extends ComponentModel<ReportSection> {
     readonly component = ReportSection;
     readonly group: Group;
@@ -86,7 +102,7 @@ export class ReportSection extends Component<ReportSectionModel> {
                     this.root.append(total);
                 }
             } else {
-                this.root.append(this.trend(stat, label, months));
+                this.root.append(this.trend(stat, label, months, trendRanges[id]));
             }
         }
     }
@@ -125,7 +141,7 @@ export class ReportSection extends Component<ReportSectionModel> {
         return cell;
     }
 
-    private trend(stat: Stat, label: string, months: string[]) {
+    private trend(stat: Stat, label: string, months: string[], [floor, ceiling]: [number, number]) {
         const { summary, report, cursors } = this.model;
         const annual = summary.period === "year";
         const row = text("div", "", "graph-row");
@@ -164,8 +180,9 @@ export class ReportSection extends Component<ReportSectionModel> {
 
         const high = Math.max(...available);
         const low = Math.min(...available);
-        const spread = Math.max(high - low, high * 0.035, 0.01);
-        const points = values.map(value => value == null ? undefined : 50 - (value - (high + low) / 2) * 70 / spread);
+        const bottom = Math.min(floor, low);
+        const top = Math.max(ceiling, high);
+        const points = values.map(value => value == null ? undefined : 10 + (top - value) * 80 / (top - bottom));
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("viewBox", "0 0 100 100");
         svg.setAttribute("preserveAspectRatio", "none");
