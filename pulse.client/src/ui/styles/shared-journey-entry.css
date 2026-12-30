@@ -44,7 +44,7 @@
     border-radius: 6px;
 }
 
-.journey-filter button[aria-pressed="true"] {
+.journey-filter:not(.period-switch) button[aria-pressed="true"] {
     background: var(--accent-secondary);
     color: var(--surface);
 }
@@ -52,6 +52,11 @@
 .journey-filter.period-switch {
     flex-wrap: nowrap;
     margin-bottom: 5px;
+    padding: 0 3px 5px;
+    border-radius: 12px;
+    background:
+        url("../assets/period-growth.webp") center calc(50% - 12px) / 100% auto no-repeat,
+        var(--surface-gradient);
 }
 
 .header-body > .period-switch,
@@ -64,11 +69,22 @@
 .period-switch .action-button {
     flex: 1;
     min-width: 0;
-    padding: 0 2px;
+    padding: clamp(46px, 15vw, 68px) 0 0;
+    color: #344830;
     font-size: clamp(12px, 3.5vw, 14px);
 }
 
 .period-switch .action-button i { display: none; }
+
+.period-switch button span {
+    padding: 2px min(2vw, 9px);
+    border-radius: 20px;
+}
+
+.period-switch button[aria-pressed="true"] span {
+    background: #405638;
+    color: var(--surface);
+}
 
 .journey-filter button i,
 .journey-filter button:hover i {
