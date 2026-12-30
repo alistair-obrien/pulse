@@ -25,6 +25,7 @@ export const ICONS = {
     SettingsCloud: "ri-cloud-line",
     SettingsHealth: "ri-heart-pulse-line",
     SettingsPhoto: "ri-image-line",
+    SettingsTheme: "ri-palette-line",
     SettingsName: "ri-user-line",
     SettingsNext: "ri-arrow-right-s-line",
     Loading: "ri-loader-4-line",

@@ -1,6 +1,7 @@
 import type { AuthService } from "../services/AuthService";
 import type { ExternalAPIMetricsSyncService } from "../services/ExternalAPIMetricsSyncService";
 import { ActionButtonModel } from "../ui/components/ActionButton";
+import { activityImage } from "../ui/components/ActivityCardModel";
 import { CardModel } from "../ui/components/Card";
 import { CardHeaderModel } from "../ui/components/CardHeader";
 import { ICONS } from "../ui/components/ICONS";
@@ -9,7 +10,7 @@ import { SettingRowModel } from "../ui/components/SettingRow";
 import { SettingsDialogModel } from "../ui/components/SettingsDialog";
 import { MeScreen, MeScreenModel } from "../ui/screens/Me";
 import { ProfileThumbnailModel } from "../ui/components/ProfileThumbnail";
-import type { UserSession } from "../UserSession";
+import { activityThemes, type UserSession } from "../UserSession";
 import type { CloudSyncService } from "../services/CloudSyncService";
 import type { DeviceMetricsSyncService } from "../services/DeviceMetricsSyncService";
 import type { ImageService } from "../services/ImageService";
@@ -140,6 +141,12 @@ export class MeController {
                     this.userSession.userData.setProfileImage(image);
                     this.refresh();
                 }
+            }),
+            new SettingRowModel({
+                labelStr: "Activity icons",
+                iconClass: ICONS.SettingsTheme,
+                value: this.userSession.activityTheme,
+                onClick: () => this.openActivityThemes()
             })
         ]});
 
@@ -161,6 +168,35 @@ export class MeController {
     refresh() {
         this.buildModel();
         this.screen.update(this.model);
+    }
+
+    private openActivityThemes() {
+        const dialog = this.screen.dialog;
+        const preview = ["strengthTraining", "walking", "running", "swimming"];
+        dialog.update(new SettingsDialogModel({
+            title: "Activity icons",
+            message: "Choose a theme for My Day and Journey on this device.",
+            choices: activityThemes.map(theme => new SettingRowModel({
+                labelStr: theme,
+                iconClass: ICONS.Unchecked,
+                previewImages: preview.map(type => activityImage(theme, type)),
+                isChecked: () => this.userSession.activityTheme === theme,
+                onClick: () => {
+                    try {
+                        this.userSession.activityTheme = theme;
+                    } catch {
+                        dialog.update(new SettingsDialogModel({
+                            title: "Couldn’t save theme", state: "error",
+                            message: "Your activity icons haven’t changed. Check device storage and try again."
+                        }));
+                        return;
+                    }
+                    dialog.close();
+                    this.refresh();
+                }
+            })),
+            dismissLabel: "Cancel"
+        }));
     }
 
     private openBackfill() {

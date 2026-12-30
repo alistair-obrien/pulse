@@ -3,15 +3,20 @@ import { JourneyStepRepository as JourneyStepRepository } from "./repositories/J
 import { MetricsRepository } from "./repositories/MetricsRepository";
 import { UserDataRepository } from "./repositories/UserDataRepository";
 
+export const activityThemes = ["Sage", "Wildlife", "Classic"] as const;
+export type ActivityTheme = typeof activityThemes[number];
+
 export class UserSession {
 
     private static readonly LAST_USER_KEY = "pulse:last-user-id";
+    private static readonly ACTIVITY_THEME_KEY = "pulse:activity-theme";
 
     private metricsRepository!:MetricsRepository;
     private userDataRepository!:UserDataRepository;
     private journeyStepRepository!:JourneyStepRepository;
 
     private _userId:string | null = null;
+    private _activityTheme: ActivityTheme;
     get userId() :string | null {
         return this._userId;
     }
@@ -20,6 +25,8 @@ export class UserSession {
 
     constructor(appConfig: PulseAppConfig) {
         this.appConfig = appConfig;
+        const savedTheme = localStorage.getItem(UserSession.ACTIVITY_THEME_KEY);
+        this._activityTheme = activityThemes.find(theme => theme === savedTheme) ?? "Sage";
 
         const lastUserId = localStorage.getItem(
             UserSession.LAST_USER_KEY
@@ -34,6 +41,15 @@ export class UserSession {
 
     get userData(): UserDataRepository {
         return this.userDataRepository;
+    }
+
+    get activityTheme(): ActivityTheme {
+        return this._activityTheme;
+    }
+
+    set activityTheme(theme: ActivityTheme) {
+        localStorage.setItem(UserSession.ACTIVITY_THEME_KEY, theme);
+        this._activityTheme = theme;
     }
 
     get journey(): JourneyStepRepository {

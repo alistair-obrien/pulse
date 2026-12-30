@@ -368,6 +368,7 @@ export class MyDayController {
             activities.forEach(element => {
                 activitiesRowModel.content.push(new ActivityCardModel({ 
                     activityType: element.type,
+                    theme: this.userSession.activityTheme,
                     name: element.type,
                     duration: new TimeSpanModel({ time: element.duration / 60 }) // Kind hacky tbh
                 }));

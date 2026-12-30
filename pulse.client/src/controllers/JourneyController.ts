@@ -228,6 +228,7 @@ export class JourneyController {
         for (const activity of step.getMetric(MetricTypeIds.Activities)) {
             row.content.push(new ActivityCardModel({
                 activityType: activity.type,
+                theme: this.userSession.activityTheme,
                 name: activity.type,
                 duration: new TimeSpanModel({ time: activity.duration / 60 })
             }));

@@ -652,6 +652,20 @@ h3 {
     border-radius: 22px;
 }
 
+.activity-card.origami {
+    width: min(100px, (100% - 24px) / 4);
+    min-width: 64px;
+}
+
+.activity-card.origami .activity-icon {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 256 / 204;
+    object-fit: contain;
+    border-radius: 0;
+    margin: 4px 0;
+}
+
 .activity-name {
     width: 100%;
 
