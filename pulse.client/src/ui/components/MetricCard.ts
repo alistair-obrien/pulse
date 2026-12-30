@@ -7,17 +7,20 @@ export class MetricCardModel extends ComponentModel<MetricCard> {
     readonly name: string;
     readonly metricValue: ComponentModel<any>;
     readonly iconClass: string;
+    readonly imageUrl?: string;
 
     constructor(args: {
         name: string;
         metricValue: ComponentModel<any>;
         iconClass: string;
+        imageUrl?: string;
     }) {
         super();
 
         this.name = args.name;
         this.metricValue = args.metricValue;
         this.iconClass = args.iconClass;
+        this.imageUrl = args.imageUrl;
     }
 }
 
@@ -49,6 +52,9 @@ export class MetricCard extends Component<MetricCardModel> {
 
         this.name.textContent = this.model.name;
         this.icon.className = this.model.iconClass;
+        const image = this.model.imageUrl;
+        this.icon.classList.toggle("illustrated-metric", !!image);
+        this.icon.style.backgroundImage = image ? `url("${image}")` : "";
         
         if (!(this.metricValue instanceof this.model.metricValue.component)) {
             const comp = new this.model.metricValue.component();

@@ -271,6 +271,14 @@ h3 {
 .metric-strength { --metric-symbol: url("../assets/strength.svg"); }
 .metric-swimming { --metric-symbol: url("../assets/swimming.svg"); }
 
+.metric-card i.illustrated-metric {
+    font-size: 32px;
+    width: 1em;
+    color: transparent;
+    background: transparent center / contain no-repeat;
+    mask: none;
+}
+
 .header .date-row {
     grid-row: 2;
     padding-left: 24px;

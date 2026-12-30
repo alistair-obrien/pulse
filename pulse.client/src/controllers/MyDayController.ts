@@ -267,6 +267,10 @@ export class MyDayController {
         const theme = this.userSession.myDayTheme;
         const illustrated = theme !== "Classic";
         const showIcons = illustrated && this.userSession.metricIcons;
+        const metricIcon = (key: string, iconClass: string, enabled = true) => ({
+            iconClass: enabled ? iconClass : ICONS.None,
+            imageUrl: enabled && illustrated ? `/my-day/icons/${key}.webp` : undefined
+        });
 
         // >>> Reflection Card <<<
         const reflectionsCard = new CardModel({
@@ -300,15 +304,15 @@ export class MyDayController {
         // Sleep
         const sleepRecords = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Sleep);
         const totalSleepHours = sleepRecords.reduce( (total, sleep) => total + sleep.sleepHours, 0);
-        recoveryRowModel.content.push(new MetricCardModel({ name: "Total Sleep", iconClass: ICONS.Sleep, metricValue: new TimeSpanModel({ time: totalSleepHours }) }));
+        recoveryRowModel.content.push(new MetricCardModel({ name: "Total Sleep", ...metricIcon("sleep", ICONS.Sleep), metricValue: new TimeSpanModel({ time: totalSleepHours }) }));
         
         // Steps
         const steps = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Steps);
-        recoveryRowModel.content.push(new MetricCardModel({ name: "Total Steps", iconClass: ICONS.Steps, metricValue: new MetricTextModel({ value: steps.toLocaleString() }) }));
+        recoveryRowModel.content.push(new MetricCardModel({ name: "Total Steps", ...metricIcon("steps", ICONS.Steps), metricValue: new MetricTextModel({ value: steps.toLocaleString() }) }));
         
         // RHR
         const rhr = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.RestingHeartRate);
-        recoveryRowModel.content.push(new MetricCardModel({ name: "Resting HR", iconClass: ICONS.RestingHeartRate, metricValue: new MetricTextModel({ value: rhr.toLocaleString(), unit: "bpm" }) }));
+        recoveryRowModel.content.push(new MetricCardModel({ name: "Resting HR", ...metricIcon("restingHeartRate", ICONS.RestingHeartRate), metricValue: new MetricTextModel({ value: rhr.toLocaleString(), unit: "bpm" }) }));
 
         this.model.metricSectionCardModels.push(recoveryCardModel);
 
@@ -328,7 +332,7 @@ export class MyDayController {
         calories = Math.round(calories);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Calories", 
-            iconClass: showIcons ? ICONS.Calories : ICONS.None,
+            ...metricIcon("calories", ICONS.Calories, showIcons),
             metricValue: new MetricTextModel({ 
                 value: calories.toLocaleString(), 
                 unit: "kcal" 
@@ -339,7 +343,7 @@ export class MyDayController {
         protein = Math.round(protein);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Protein", 
-            iconClass: showIcons ? ICONS.Protein : ICONS.None,
+            ...metricIcon("protein", ICONS.Protein, showIcons),
             metricValue: new MetricTextModel({ 
                 value: protein.toLocaleString(), 
                 unit: "g" 
@@ -350,7 +354,7 @@ export class MyDayController {
         carbs = Math.round(carbs);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Carbs", 
-            iconClass: showIcons ? ICONS.Carbs : ICONS.None,
+            ...metricIcon("carbs", ICONS.Carbs, showIcons),
             metricValue: new MetricTextModel({ 
                 value: carbs.toLocaleString(), 
                 unit: "g" 
@@ -361,7 +365,7 @@ export class MyDayController {
         fat = Math.round(fat);
         nutritionRowModel.content.push(new MetricCardModel({ 
             name: "Fat", 
-            iconClass: showIcons ? ICONS.Fat : ICONS.None,
+            ...metricIcon("fat", ICONS.Fat, showIcons),
             metricValue: new MetricTextModel({ 
                 value: fat.toLocaleString(), 
                 unit: "g" 
@@ -403,9 +407,10 @@ export class MyDayController {
 
             for (const activity of activities) {
                 const duration = new TimeSpanModel({ time: activity.duration / 60 });
+                const icon = workoutIcon(activity.type);
                 activitiesRowModel.content.push(illustrated ? new MetricCardModel({
                     name: activityName(activity.type),
-                    iconClass: showIcons ? workoutIcon(activity.type).iconClass : ICONS.None,
+                    ...metricIcon(icon.key, icon.iconClass, showIcons),
                     metricValue: duration
                 }) : new ActivityCardModel({
                     activityType: activity.type,
