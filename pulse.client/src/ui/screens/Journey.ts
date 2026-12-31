@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import { Component, ComponentModel } from "../components/Component";
 import { ActionButton, ActionButtonModel } from "../components/ActionButton";
 import { ICONS } from "../components/ICONS";
@@ -16,6 +17,7 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
     private readonly period = new PeriodSwitch();
     readonly group = new JourneyStepGroup();
     private readonly content = new Div();
+    private readonly filter = new Div();
     private readonly everyone = new ActionButton();
     private readonly onlyMe = new ActionButton();
     private readonly count = document.createElement("span");
@@ -28,15 +30,14 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
         this.header.setContentRoot(this.content);
         this.hero.setContentRoot(this.content);
 
-        const filter = new Div();
+        const filter = this.filter;
         filter.className = "journey-filter";
         filter.root.setAttribute("role", "group");
-        filter.root.setAttribute("aria-label", "Show entries by");
         this.everyone.update(new ActionButtonModel({
-            labelStr: "Everyone", iconClass: ICONS.Everyone, onClick: () => this.selectFilter(false)
+            labelStr: t("Everyone"), iconClass: ICONS.Everyone, onClick: () => this.selectFilter(false)
         }));
         this.onlyMe.update(new ActionButtonModel({
-            labelStr: "Only Me", iconClass: ICONS.SettingsName, onClick: () => this.selectFilter(true)
+            labelStr: t("Only Me"), iconClass: ICONS.SettingsName, onClick: () => this.selectFilter(true)
         }));
         this.count.setAttribute("aria-live", "polite");
         filter.append(this.everyone, this.onlyMe, this.count);
@@ -64,6 +65,9 @@ export class JourneyScreen extends Component<JourneyScreenModel> {
         this.hero.update(this.model.heroAreaModel);
         this.header.update(new MyDayHeaderModel({ dateRowModel: this.model.dateRowModel }));
         this.period.update(this.model.dateRowModel);
+        this.filter.root.setAttribute("aria-label", t("Show entries by"));
+        this.everyone.changeLabel(t("Everyone"));
+        this.onlyMe.changeLabel(t("Only Me"));
         this.everyone.root.setAttribute("aria-pressed", String(!this.model.onlyMe));
         this.onlyMe.root.setAttribute("aria-pressed", String(this.model.onlyMe));
         this.count.textContent = this.model.group.label;

@@ -1,4 +1,5 @@
 import './ui/styles/main.css'
+import { loadLanguage } from "./utils/Language";
 
 
 import { Device } from "@capacitor/device";
@@ -56,5 +57,6 @@ const appConfig:PulseAppConfig = {
     }
 }
 
+ await loadLanguage().catch(error => console.warn("Could not load language", error));
  const pulseApp = new PulseApp(appConfig);
  await pulseApp.start();

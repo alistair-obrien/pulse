@@ -1,3 +1,4 @@
+import { locale, t } from "../../utils/Language";
 import type { ReportInput, ReportReflection, ReportStats, StatId } from "../../models/PeriodSummary";
 import { CardHeader, CardHeaderModel } from "./CardHeader";
 import { Component, ComponentModel } from "./Component";
@@ -42,15 +43,17 @@ export const reportSections: { title: string; emoji: string; iconClass: string; 
 export function formatStat(stat: Stat, value: number) {
     if (stat.id === "sleep") {
         const minutes = Math.round(value * 60);
-        return Math.floor(minutes / 60) + "h " + minutes % 60 + "m";
+        const hours = Math.floor(minutes / 60);
+        return (hours ? hours.toLocaleString(locale) + t("h") + " " : "") +
+            (minutes % 60).toLocaleString(locale) + t("m");
     }
-    const number = value.toLocaleString(undefined, { maximumFractionDigits: stat.decimals ?? 0 });
+    const number = value.toLocaleString(locale, { maximumFractionDigits: stat.decimals ?? 0 });
     return number + (stat.unit === "%" ? "%" : stat.unit ? " " + stat.unit : "");
 }
 
 export function formatChange(stat: Stat, change: number) {
-    if (change === 0) return "No change";
-    const value = formatStat(stat, Math.abs(change)).replace(/^0h /, "");
+    if (change === 0) return t("No change");
+    const value = formatStat(stat, Math.abs(change));
     return (change > 0 ? "↑ " : "↓ ") + (stat.id === "bodyFat" ? value.replace("%", " pp") : value);
 }
 
@@ -61,14 +64,14 @@ export function formatReport(report: ReportStats, reflection: ReportReflection) 
         for (const stat of section.stats) {
             const entry = report[stat.id];
             if (!entry) continue;
-            const detail = entry.goal != null ? formatStat(stat, entry.goal) + " goal" :
+            const detail = entry.goal != null ? t("Goal") + " " + formatStat(stat, entry.goal) :
                 entry.change ? formatChange(stat, entry.change) : "";
-            lines.push(stat.label + ": " + formatStat(stat, entry.value) + (detail ? " (" + detail + ")" : ""));
+            lines.push(t(stat.label) + ": " + formatStat(stat, entry.value) + (detail ? " (" + detail + ")" : ""));
         }
-        if (lines.length) sections.push(section.emoji + " " + section.title + "\n" + lines.join("\n"));
+        if (lines.length) sections.push(section.emoji + " " + t(section.title) + "\n" + lines.join("\n"));
     }
-    if (reflection.text.trim()) sections.push("📝 Reflections\n" + reflection.text.trim());
-    if (reflection.intention.trim()) sections.push("📈 Next cycle changes\n" + reflection.intention.trim());
+    if (reflection.text.trim()) sections.push("📝 " + t("Reflections") + "\n" + reflection.text.trim());
+    if (reflection.intention.trim()) sections.push("📈 " + t("Next cycle changes") + "\n" + reflection.intention.trim());
     return sections.join("\n\n");
 }
 
@@ -93,21 +96,21 @@ export class PeriodReport extends Component<PeriodReportModel> {
             if (!stats.length) continue;
             const group = document.createElement("section");
             const header = new CardHeader();
-            header.update(new CardHeaderModel(section));
+            header.update(new CardHeaderModel({ ...section, title: t(section.title) }));
             group.append(header.root);
             for (const stat of stats) {
                 const entry = report[stat.id]!;
                 const row = document.createElement("div");
                 row.className = "report-row";
                 const label = document.createElement("span");
-                label.textContent = stat.label;
+                label.textContent = t(stat.label);
                 const value = document.createElement("strong");
                 value.textContent = formatStat(stat, entry.value);
                 const detail = document.createElement("small");
                 if (entry.change != null) detail.textContent = formatChange(stat, entry.change);
                 if (entry.goal != null) {
                     if (detail.textContent) detail.append(document.createElement("br"));
-                    detail.append("Goal " + formatStat(stat, entry.goal));
+                    detail.append(t("Goal") + " " + formatStat(stat, entry.goal));
                 }
                 row.append(label, value, detail);
                 group.append(row);

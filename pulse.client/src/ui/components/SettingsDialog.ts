@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import "../styles/settings-dialog.css";
 import { ActionButton, ActionButtonModel } from "./ActionButton";
 import { Component, ComponentModel } from "./Component";
@@ -37,7 +38,7 @@ export class SettingsDialogModel extends ComponentModel<SettingsDialog> {
         this.actions.content = args.actions ?? [];
         if (args.choices?.length)
             this.choices.content.push(new CardModel({ content: args.choices }));
-        this.dismissLabel = args.dismissLabel ?? (args.actions?.length ? "Cancel" : "Done");
+        this.dismissLabel = args.dismissLabel ?? (args.actions?.length ? t("Cancel") : t("Done"));
         this.onDismiss = args.onDismiss;
     }
 }

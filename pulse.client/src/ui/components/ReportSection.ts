@@ -1,3 +1,4 @@
+import { locale, t } from "../../utils/Language";
 import "../styles/report-section.css";
 import { roundedStat, type PeriodSummary, type ReportInput, type ReportReflection, type ReportStats, type StatId } from "../../models/PeriodSummary";
 import { fromDateKey } from "../../utils/DateUtils";
@@ -83,22 +84,22 @@ export class ReportSection extends Component<ReportSectionModel> {
         this.root.className = "report-section " + summary.period + " " + group.className;
         this.root.replaceChildren();
         const months = summary.months.map(point =>
-            fromDateKey(point.date).toLocaleDateString("en-GB", { month: "short" }));
+            fromDateKey(point.date).toLocaleDateString(locale, { month: "short" }));
         if (summary.period === "quarter") {
             const axis = text("div", "", "quarter-axis");
-            axis.append(text("span", "Change"), ...months.map(month => text("span", month)));
+            axis.append(text("span", t("Difference")), ...months.map(month => text("span", month)));
             this.root.append(axis);
         }
         for (const id of group.stats) {
             const stat = stats.find(item => item.id === id)!;
-            const label = labels[id] ?? stat.label.replace(/^Avg\. (.)/, (_, letter) => letter.toUpperCase());
+            const label = t(labels[id] ?? stat.label.replace(/^Avg\. (.)/, (_, letter) => letter.toUpperCase()));
             if (monthly || id === "height") {
                 const cell = this.value(stat, label);
                 if (!monthly) cell.classList.add("height-reading");
                 this.root.append(cell);
                 if (monthly && id === "distance") {
                     const total = text("div", "", "month-cell");
-                    total.append(text("span", "Total steps"), text("strong", report.steps ? summary.steps.toLocaleString() : "—"));
+                    total.append(text("span", t("Total steps")), text("strong", report.steps ? summary.steps.toLocaleString(locale) : "—"));
                     this.root.append(total);
                 }
             } else {
@@ -116,26 +117,26 @@ export class ReportSection extends Component<ReportSectionModel> {
         const goal = edit === "calorieGoal" || edit === "proteinGoal";
         if (edit && onEdit) {
             name.append(text("i", "", ICONS.EditTextField));
-            const title = goal ? (edit === "calorieGoal" ? "Calorie goal" : "Protein goal") : label;
+            const title = goal ? (edit === "calorieGoal" ? t("Calorie goal") : t("Protein goal")) : label;
             cell.onclick = () => onEdit(edit, title, stat.unit);
         }
         cell.append(name);
         if (trend && summary.period === "quarter" && stat.unit) name.append(text("small", stat.unit));
         const measure = edit === "weight" || edit === "bodyFat" || edit === "visceralFat";
         if (!trend || summary.period === "year" || (edit && !goal && inputs?.[edit] != null)) {
-            const suffix = !trend ? "" : measure ? " latest" : stat.id === "workouts" ? " total" : " avg";
-            cell.append(text("strong", entry ? formatStat(stat, entry.value) + suffix : edit && !goal && onEdit ? "Add" : "—"));
+            const suffix = !trend ? "" : " " + t(measure ? "Latest" : stat.id === "workouts" ? "Total" : "Average");
+            cell.append(text("strong", entry ? formatStat(stat, entry.value) + suffix : edit && !goal && onEdit ? t("Add") : "—"));
         }
         if (!trend && entry?.change != null) cell.append(text("small", formatChange(stat, entry.change)));
         if (goal) {
             const target = inputs?.[edit];
-            cell.append(text("small", target != null ? "Goal " + formatStat(stat, target) : "Set goal"));
+            cell.append(text("small", target != null ? t("Goal") + " " + formatStat(stat, target) : t("Set goal")));
         }
         if (edit === "height" || edit === "weight" || edit === "bodyFat") {
             const reading = summary.readings[edit];
             if (reading && !inputs?.[edit]) {
-                const date = fromDateKey(reading.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-                cell.append(text("small", (entry ? reading.source ?? "Health Connect" : "Last " + formatStat(stat, reading.value)) + " · " + date));
+                const date = fromDateKey(reading.date).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+                cell.append(text("small", (entry ? reading.source ?? "Health Connect" : t("Latest") + " " + formatStat(stat, reading.value)) + " · " + date));
             }
         }
         return cell;
@@ -155,14 +156,14 @@ export class ReportSection extends Component<ReportSectionModel> {
         if (available.length > 1) {
             const delta = formatChange(stat, roundedStat(stat.id, available.at(-1)! - available[0]));
             const start = months[values.indexOf(available[0])];
-            left.append(text("small", delta + (annual ? " since " + start : ""), "trend-change"));
+            left.append(text("small", delta + (annual ? " " + t("Since {0}", start) : ""), "trend-change"));
         }
         if (annual && entry) {
-            if (stat.id === "steps") left.append(text("small", summary.steps.toLocaleString() + " total steps"));
+            if (stat.id === "steps") left.append(text("small", summary.steps.toLocaleString(locale) + " " + t("Total steps")));
             if (stat.id === "distance" && summary.distance && this.model.inputs?.distance == null)
-                left.append(text("small", Math.round(summary.distance).toLocaleString() + " km total"));
+                left.append(text("small", Math.round(summary.distance).toLocaleString(locale) + " km " + t("Total")));
             if (stat.id === "workouts" && entry.change != null)
-                left.append(text("small", formatChange(stat, entry.change) + " vs previous year"));
+                left.append(text("small", formatChange(stat, entry.change) + " " + t("Compared with last year")));
         }
 
         const right = text("div", "", "graph-data");
@@ -174,7 +175,7 @@ export class ReportSection extends Component<ReportSectionModel> {
             for (const value of values) labels.append(text("b", value == null ? "—" : compact(value)));
         }
         if (!available.length) {
-            right.append(annual ? text("small", "No monthly readings") : labels);
+            right.append(annual ? text("small", t("No monthly readings")) : labels);
             return row;
         }
 
@@ -232,7 +233,7 @@ export class ReportSection extends Component<ReportSectionModel> {
             let position = 11;
             const select = (index?: number) => cursors.forEach(update => update(index));
             right.tabIndex = 0;
-            right.setAttribute("aria-label", label + " by month");
+            right.setAttribute("aria-label", label + " · " + t("By month"));
             right.onpointermove = right.onpointerdown = event => {
                 const rect = plot.getBoundingClientRect();
                 position = Math.max(0, Math.min(11, Math.round((event.clientX - rect.left) / rect.width * 11)));

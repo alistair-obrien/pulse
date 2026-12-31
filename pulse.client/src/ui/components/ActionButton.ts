@@ -51,6 +51,10 @@ export class ActionButton extends Component<ActionButtonModel> {
         this.icon.className = icon;
     }
 
+    changeLabel(label: string) {
+        this.label.textContent = label;
+    }
+
     markSelected(value:boolean) {
         if (value) {
             this.root.classList.add("selected");

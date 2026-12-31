@@ -29,6 +29,7 @@ export const ICONS = {
     SettingsTheme: "ri-palette-line",
     SettingsLandscape: "ri-landscape-line",
     SettingsName: "ri-user-line",
+    SettingsLanguage: "ri-translate-2",
     SettingsNext: "ri-arrow-right-s-line",
     Loading: "ri-loader-4-line",
     CloudError: "ri-cloud-off-line",

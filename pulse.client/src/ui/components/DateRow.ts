@@ -1,3 +1,4 @@
+import { locale, t } from "../../utils/Language";
 import { periodKey, periods, periodTitle, type Period } from "../../utils/DateUtils";
 import { Component, ComponentModel } from "./Component";
 
@@ -93,17 +94,18 @@ export class DateRow extends Component<DateRowModel> {
         const { date, period, minDate, maxDate } = this.model;
         const start = new Date(date.getFullYear(), date.getMonth() - date.getMonth() % 3, 1);
         const end = new Date(start.getFullYear(), start.getMonth() + 2, 1);
-        const short = (d: Date) => d.toLocaleDateString("en-GB", { month: "short" });
-        this.weekday.textContent = period === "day" ? date.toLocaleDateString("en-GB", { weekday: "long" }) :
+        const short = (d: Date) => d.toLocaleDateString(locale, { month: "short" });
+        this.weekday.textContent = period === "day" ? date.toLocaleDateString(locale, { weekday: "long" }) :
             periodTitle(date, period);
-        this.dateText.textContent = period === "day" ? date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) :
+        this.dateText.textContent = period === "day" ? date.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" }) :
             period === "month" ? String(date.getFullYear()) :
-            period === "quarter" ? short(start) + " – " + short(end) : "January – December";
+            period === "quarter" ? short(start) + " – " + short(end) : new Date(date.getFullYear(), 0, 1).toLocaleDateString(locale, { month: "long" }) + " – " +
+                new Date(date.getFullYear(), 11, 1).toLocaleDateString(locale, { month: "long" });
         const key = periodKey(date, period);
         this.prevButton.disabled = key <= periodKey(minDate, period);
         this.nextButton.disabled = key >= periodKey(maxDate, period);
-        this.prevButton.setAttribute("aria-label", "Previous " + period);
-        this.nextButton.setAttribute("aria-label", "Next " + period);
+        this.prevButton.setAttribute("aria-label", t("Previous period"));
+        this.nextButton.setAttribute("aria-label", t("Next period"));
     }
 
     private move(offset: number) {

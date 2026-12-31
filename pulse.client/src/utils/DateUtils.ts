@@ -1,3 +1,4 @@
+import { locale, t } from "./Language";
 export type DateKey = string; // "2026-07-25"
 
 export interface UtcDateRange {
@@ -44,7 +45,7 @@ export function previousPeriod(date: DateKey, period: ReportPeriod) {
 export function periodTitle(date: Date, period: ReportPeriod) {
     if (period === "year") return String(date.getFullYear());
     if (period === "quarter") return "Q" + (Math.floor(date.getMonth() / 3) + 1) + " " + date.getFullYear();
-    return date.toLocaleDateString("en-GB", { month: "long" });
+    return date.toLocaleDateString(locale, { month: "long" });
 }
 
 // Returns the UTC range covering exactly one local calendar day.
@@ -103,5 +104,5 @@ export function getHoursAndMinutesStrFromTime(time: number | string): string {
         minutes = m;
     }
 
-    return `${hours}h ${minutes}m`;
+    return hours.toLocaleString(locale) + t("h") + " " + minutes.toLocaleString(locale) + t("m");
 }

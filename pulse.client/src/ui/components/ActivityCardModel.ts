@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import { Component, ComponentModel } from "./Component";
 import { TimeSpan, TimeSpanModel } from "./TimeSpan";
 import type { ActivityTheme } from "../../UserSession";
@@ -79,18 +80,18 @@ export class ActivityCard extends Component<ActivityCardModel> {
 export function activityName(activityType: string): string {
 
     switch (activityType) {
-        case "strengthTraining": return "Strength";
-        case "weightlifting": return "Weights";
-        case "swimmingPool": return "Pool swim";
-        case "swimmingOpenWater": return "Open water";
-        case "runningTreadmill": return "Treadmill";
-        case "bikingStationary": return "Indoor bike";
-        case "highIntensityIntervalTraining": return "HIIT";
-        case "stairClimbing": return "Stairs";
-        case "rowingMachine": return "Indoor row";
+        case "strengthTraining": return t("Strength");
+        case "weightlifting": return t("Weights");
+        case "swimmingPool": return t("Pool swim");
+        case "swimmingOpenWater": return t("Open water");
+        case "runningTreadmill": return t("Treadmill");
+        case "bikingStationary": return t("Indoor bike");
+        case "highIntensityIntervalTraining": return t("HIIT");
+        case "stairClimbing": return t("Stairs");
+        case "rowingMachine": return t("Indoor row");
     }
 
-    return activityType
+    return t(activityType
         .replace(/([a-z])([A-Z])/g, "$1 $2")
-        .replace(/^./, char => char.toUpperCase());
+        .replace(/^./, char => char.toUpperCase()));
 }

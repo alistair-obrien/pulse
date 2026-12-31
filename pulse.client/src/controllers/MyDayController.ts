@@ -1,3 +1,4 @@
+import { locale, numericInput, t } from "../utils/Language";
 import { Clipboard } from "@capacitor/clipboard";
 import { type MetricTypeId, type MetricTypes, MetricTypeIds } from "../models/MetricRegistry";
 
@@ -146,10 +147,10 @@ export class MyDayController {
         } catch {
             if (loadId === this.loadId && metrics === this.userSession.metrics) {
                 this.screen.dialog.update(new SettingsDialogModel({
-                    title: "Couldn’t open saved entries", state: "error",
-                    message: "Pulse couldn’t read local storage. Keep your app data intact and try again.",
+                    title: t("Couldn’t open saved entries"), state: "error",
+                    message: t("Pulse couldn’t read local storage. Keep your app data intact and try again."),
                     actions: [new ActionButtonModel({
-                        labelStr: "Try again", iconClass: ICONS.DeviceSync,
+                        labelStr: t("Try again"), iconClass: ICONS.DeviceSync,
                         onClick: () => {
                             this.screen.dialog.close();
                             void this.loadDate(date, period);
@@ -277,12 +278,12 @@ export class MyDayController {
             content: []
         });
         reflectionsCard.content.push(new CardHeaderModel({
-            title: "Reflections", iconClass: ICONS.Reflection, imageUrl: myDayArt(theme, "reflections")
+            title: t("Reflections"), iconClass: ICONS.Reflection, imageUrl: myDayArt(theme, "reflections")
         }));
         this.model.metricSectionCardModels.push(reflectionsCard);
         
         const textAreaModel = new MetricTextInputFieldModel({
-            placeholderText: "...what did you achieve today?",
+            placeholderText: t("...what did you achieve today?"),
             getter: () => this.getSelectedDayMetric(MetricTypeIds.Reflection),
             setter: (value: string) => this.setSelectedDayMetric(MetricTypeIds.Reflection, value)
         }
@@ -295,7 +296,7 @@ export class MyDayController {
             content: []
         });
         recoveryCardModel.content.push(new CardHeaderModel({
-            title: "Recovery", iconClass: ICONS.Recovery, imageUrl: myDayArt(theme, "recovery")
+            title: t("Recovery"), iconClass: ICONS.Recovery, imageUrl: myDayArt(theme, "recovery")
         }));
 
         const recoveryRowModel = new DivModel({ className: "row" });
@@ -304,15 +305,15 @@ export class MyDayController {
         // Sleep
         const sleepRecords = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Sleep);
         const totalSleepHours = sleepRecords.reduce( (total, sleep) => total + sleep.sleepHours, 0);
-        recoveryRowModel.content.push(new MetricCardModel({ name: "Total Sleep", ...metricIcon("sleep", ICONS.Sleep), metricValue: new TimeSpanModel({ time: totalSleepHours }) }));
+        recoveryRowModel.content.push(new MetricCardModel({ name: t("Total Sleep"), ...metricIcon("sleep", ICONS.Sleep), metricValue: new TimeSpanModel({ time: totalSleepHours }) }));
         
         // Steps
         const steps = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Steps);
-        recoveryRowModel.content.push(new MetricCardModel({ name: "Total Steps", ...metricIcon("steps", ICONS.Steps), metricValue: new MetricTextModel({ value: steps.toLocaleString() }) }));
+        recoveryRowModel.content.push(new MetricCardModel({ name: t("Total Steps"), ...metricIcon("steps", ICONS.Steps), metricValue: new MetricTextModel({ value: steps.toLocaleString(locale) }) }));
         
         // RHR
         const rhr = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.RestingHeartRate);
-        recoveryRowModel.content.push(new MetricCardModel({ name: "Resting HR", ...metricIcon("restingHeartRate", ICONS.RestingHeartRate), metricValue: new MetricTextModel({ value: rhr.toLocaleString(), unit: "bpm" }) }));
+        recoveryRowModel.content.push(new MetricCardModel({ name: t("Resting HR"), ...metricIcon("restingHeartRate", ICONS.RestingHeartRate), metricValue: new MetricTextModel({ value: rhr.toLocaleString(locale), unit: "bpm" }) }));
 
         this.model.metricSectionCardModels.push(recoveryCardModel);
 
@@ -321,7 +322,7 @@ export class MyDayController {
             content: []
         });
         nutritionCardModel.content.push(new CardHeaderModel({
-            title: "Nutrition", iconClass: ICONS.Nutrition, imageUrl: myDayArt(theme, "nutrition")
+            title: t("Nutrition"), iconClass: ICONS.Nutrition, imageUrl: myDayArt(theme, "nutrition")
         }));
         this.model.metricSectionCardModels.push(nutritionCardModel);
         
@@ -331,10 +332,10 @@ export class MyDayController {
         let calories = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Nutrition_Calories);
         calories = Math.round(calories);
         nutritionRowModel.content.push(new MetricCardModel({ 
-            name: "Calories", 
+            name: t("Calories"),
             ...metricIcon("calories", ICONS.Calories, showIcons),
             metricValue: new MetricTextModel({ 
-                value: calories.toLocaleString(), 
+                value: calories.toLocaleString(locale),
                 unit: "kcal" 
             }) 
         }));
@@ -342,10 +343,10 @@ export class MyDayController {
         let protein = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Nutrition_Protein);
         protein = Math.round(protein);
         nutritionRowModel.content.push(new MetricCardModel({ 
-            name: "Protein", 
+            name: t("Protein"),
             ...metricIcon("protein", ICONS.Protein, showIcons),
             metricValue: new MetricTextModel({ 
-                value: protein.toLocaleString(), 
+                value: protein.toLocaleString(locale),
                 unit: "g" 
             }) 
         }));
@@ -353,10 +354,10 @@ export class MyDayController {
         let carbs = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Nutrition_Carbs);
         carbs = Math.round(carbs);
         nutritionRowModel.content.push(new MetricCardModel({ 
-            name: "Carbs", 
+            name: t("Carbs"),
             ...metricIcon("carbs", ICONS.Carbs, showIcons),
             metricValue: new MetricTextModel({ 
-                value: carbs.toLocaleString(), 
+                value: carbs.toLocaleString(locale),
                 unit: "g" 
             }) 
         }));
@@ -364,10 +365,10 @@ export class MyDayController {
         let fat = this.userSession.metrics.resolveMetric(this.model.selectedDateKey, MetricTypeIds.Nutrition_Fat);
         fat = Math.round(fat);
         nutritionRowModel.content.push(new MetricCardModel({ 
-            name: "Fat", 
+            name: t("Fat"),
             ...metricIcon("fat", ICONS.Fat, showIcons),
             metricValue: new MetricTextModel({ 
-                value: fat.toLocaleString(), 
+                value: fat.toLocaleString(locale),
                 unit: "g" 
             }) 
         }));
@@ -380,11 +381,11 @@ export class MyDayController {
                     key.replace(/_cm$/, "").replaceAll("_", " ").replace(/^./, letter => letter.toUpperCase());
                 const unit = key === "weight_kg" ? "kg" : key === "fat_percent" ? "%" : "cm";
                 row.content.push(new MetricCardModel({
-                    name, iconClass: ICONS.None, metricValue: new MetricTextModel({ value: String(value), unit })
+                    name: t(name), iconClass: ICONS.None, metricValue: new MetricTextModel({ value: value.toLocaleString(locale), unit })
                 }));
             }
             this.model.metricSectionCardModels.push(new CardModel({ content: [
-                new CardHeaderModel({ title: "Measurements", iconClass: ICONS.Body }), row
+                new CardHeaderModel({ title: t("Measurements"), iconClass: ICONS.Body }), row
             ] }));
         }
 
@@ -393,7 +394,7 @@ export class MyDayController {
             content: []
         });
         activityCardModel.content.push(new CardHeaderModel({
-            title: "Activity", iconClass: ICONS.Activity, imageUrl: myDayArt(theme, "activity")
+            title: t("Activity"), iconClass: ICONS.Activity, imageUrl: myDayArt(theme, "activity")
         }));
         this.model.metricSectionCardModels.push(activityCardModel);
     
@@ -426,7 +427,7 @@ export class MyDayController {
             content: []
         });
         snapshotsCardModel.content.push(new CardHeaderModel({
-            title: "Snapshots", iconClass: ICONS.Snapshots, imageUrl: myDayArt(theme, "snapshots")
+            title: t("Snapshots"), iconClass: ICONS.Snapshots, imageUrl: myDayArt(theme, "snapshots")
         }));
         this.model.metricSectionCardModels.push(snapshotsCardModel);
         
@@ -436,8 +437,8 @@ export class MyDayController {
                 await metrics.setDeviceMetric(newDateKey, "Snapshots", photos);
             } catch {
                 this.screen.dialog.update(new SettingsDialogModel({
-                    title: "Couldn’t save snapshots", state: "error",
-                    message: "Your previous photos are unchanged. Check available device storage and try again."
+                    title: t("Couldn’t save snapshots"), state: "error",
+                    message: t("Your previous photos are unchanged. Check available device storage and try again.")
                 }));
                 return;
             }
@@ -456,7 +457,7 @@ export class MyDayController {
                                 isOpen: true,
                                 items: [
                                     {
-                                        label: "Delete Image",
+                                        label: t("Delete Image"),
                                         iconClass: ICONS.Delete,
                                         onClick: async () => {
                                             const photos = [...metrics.resolveMetric(newDateKey, "Snapshots")];
@@ -465,7 +466,7 @@ export class MyDayController {
                                         }
                                     },
                                     {
-                                        label: "Set as Main",
+                                        label: t("Set as Main"),
                                         iconClass: ICONS.LikeFilled,
                                         onClick: async () => {
                                             const photos = [...metrics.resolveMetric(newDateKey, "Snapshots")];
@@ -490,7 +491,7 @@ export class MyDayController {
         }
 
         snapshotsCardModel.content.push(new ActionButtonModel({
-            labelStr: "Add",
+            labelStr: t("Add"),
             iconClass: ICONS.ChooseImage,
             onClick: async () => {  
                 const image = await this.imageService.selectImage(1024);
@@ -510,7 +511,7 @@ export class MyDayController {
         actionsRowModel.content.push(
             new ActionButtonModel({ 
                 iconClass: ICONS.CloudSync, 
-                labelStr: "Cloud Sync", 
+                labelStr: t("Cloud Sync"),
                 onClick: async () => { 
                     await this.syncFromCloud(this.model.selectedDate); 
                     await this.refresh(); }
@@ -521,7 +522,7 @@ export class MyDayController {
             actionsRowModel.content.push(
                 new ActionButtonModel({
                     iconClass: ICONS.DeviceSync,
-                    labelStr: "Device Sync",
+                    labelStr: t("Device Sync"),
                     onClick: () => this.manualDeviceSync(newDate)
                 })            
             );
@@ -541,7 +542,7 @@ export class MyDayController {
         actionsRowModel.content.push(
             new ActionButtonModel({
                 iconClass: ICONS.CopyText,
-                labelStr: "Copy Text",
+                labelStr: t("Copy Text"),
                 onClick: () => this.copyAsTextToClipboard()
             })
         );
@@ -568,11 +569,11 @@ export class MyDayController {
         const title = periodTitle(this.model.selectedDate, period);
         const cards = this.model.metricSectionCardModels;
         cards.push(new CardModel({ content: [
-            new CardHeaderModel({ title: "Reflections", iconClass: ICONS.Reflection }),
-            field("text", `What do you want to remember about ${title}?`)
+            new CardHeaderModel({ title: t("Reflections"), iconClass: ICONS.Reflection }),
+            field("text", t("What do you want to remember about {0}?", title))
         ] }), new CardModel({ content: [
-            new CardHeaderModel({ title: "Next " + period, iconClass: ICONS.Intention }),
-            field("intention", "What would you like to change?")
+            new CardHeaderModel({ title: t(period === "month" ? "Next month" : period === "quarter" ? "Next quarter" : "Next year"), iconClass: ICONS.Intention }),
+            field("intention", t("What would you like to change?"))
         ] }));
         if (!summary || !summary.months.length) return;
 
@@ -585,14 +586,14 @@ export class MyDayController {
         const report = reportValues(summary, get());
         const cursors = new Map<StatId, (index?: number) => void>();
         const previous = fromDateKey(previousPeriod(date, period));
-        const short = (key: DateKey) => fromDateKey(key).toLocaleDateString("en-GB", { month: "short" });
-        const comparison = period === "month" ? "vs " + periodTitle(previous, period) :
+        const short = (key: DateKey) => fromDateKey(key).toLocaleDateString(locale, { month: "short" });
+        const comparison = period === "month" ? t("Compared with {0}", periodTitle(previous, period)) :
             short(date) + " – " + short(summary.months.at(-1)!.date);
 
         if (!loading && period !== "quarter") this.addReview(summary, redraw);
         for (const group of reportGroups) {
             const header = new DivModel({ className: "month-heading" });
-            header.content.push(new CardHeaderModel(group), new CardHeaderModel({
+            header.content.push(new CardHeaderModel({ ...group, title: t(group.title) }), new CardHeaderModel({
                 title: comparison, iconClass: ICONS.None
             }));
             cards.push(new CardModel({ content: [
@@ -608,25 +609,25 @@ export class MyDayController {
         const actions = new CardModel({ content: [] });
         if (summary.offline || summary.healthUnavailable) {
             actions.content.push(new CardHeaderModel({
-                title: summary.offline ? "Offline · Showing available data" : "Some Health Connect data couldn’t load",
+                title: summary.offline ? t("Offline · Showing available data") : t("Some Health Connect data couldn’t load"),
                 iconClass: ICONS.CloudError
             }));
         }
         cards.push(actions);
         actions.content.push(new ActionButtonModel({
-            labelStr: "Copy full report", iconClass: ICONS.CopyText,
+            labelStr: t("Copy full report"), iconClass: ICONS.CopyText,
             onClick: async () => {
                 const reflection = get();
                 const string = formatReport(reportValues(summary, reflection), reflection);
                 if (!string) {
-                    this.screen.dialog.update(new SettingsDialogModel({ title: "Nothing to copy yet" }));
+                    this.screen.dialog.update(new SettingsDialogModel({ title: t("Nothing to copy yet") }));
                     return;
                 }
                 try {
                     await Clipboard.write({ string: period === "month" ? string : title + "\n\n" + string });
-                    this.screen.dialog.update(new SettingsDialogModel({ title: "Full report copied", state: "success" }));
+                    this.screen.dialog.update(new SettingsDialogModel({ title: t("Full report copied"), state: "success" }));
                 } catch {
-                    this.screen.dialog.update(new SettingsDialogModel({ title: "Couldn’t copy the report", state: "error" }));
+                    this.screen.dialog.update(new SettingsDialogModel({ title: t("Couldn’t copy the report"), state: "error" }));
                 }
             }
         }));
@@ -636,7 +637,7 @@ export class MyDayController {
         const { date, period, reflections } = summary;
         const metrics = this.userSession.metrics;
         const header = new DivModel({ className: "month-heading" });
-        const title = period === "month" ? "Moments to remember" : period === "year" ? "Four chapters" : "Monthly reflections";
+        const title = period === "month" ? t("Moments to remember") : period === "year" ? t("Four chapters") : t("Monthly reflections");
         header.content.push(new CardHeaderModel({
             title, iconClass: period === "quarter" ? ICONS.Reflection : ICONS.Snapshots
         }));
@@ -646,11 +647,11 @@ export class MyDayController {
             const dates = metrics.resolveMetric(date, "MonthlyReflection").momentDates ?? [];
             entries = reflections.filter(entry => dates.includes(entry.date));
             header.content.push(new ActionButtonModel({
-                labelStr: "Choose days", iconClass: ICONS.EditTextField,
+                labelStr: t("Choose days"), iconClass: ICONS.EditTextField,
                 onClick: () => this.chooseDays(summary, redraw)
             }));
         } else if (period === "year") {
-            header.content.push(new CardHeaderModel({ title: "Quarterly reflections", iconClass: ICONS.None }));
+            header.content.push(new CardHeaderModel({ title: t("Quarterly reflections"), iconClass: ICONS.None }));
         }
         const target = period === "month" ? "day" : period === "quarter" ? "month" : "quarter";
         this.model.metricSectionCardModels.push(new CardModel({ content: [
@@ -668,10 +669,10 @@ export class MyDayController {
         const selected = new Set(get().momentDates);
         const dialog = this.screen.dialog;
         dialog.update(new SettingsDialogModel({
-            title: "Choose days",
-            message: "Pick the daily entries you want to revisit this month. Your picks stay out of Journey.",
+            title: t("Choose days"),
+            message: t("Pick the daily entries you want to revisit this month. Your picks stay out of Journey."),
             choices: reflections.map(entry => new SettingRowModel({
-                labelStr: entryDate(entry.date, "month"), description: entry.text || "Snapshots",
+                labelStr: entryDate(entry.date, "month"), description: entry.text || t("Snapshots"),
                 imageUrl: entry.imageUrl, iconClass: ICONS.Unchecked,
                 isChecked: () => selected.has(entry.date),
                 onClick: () => {
@@ -679,7 +680,7 @@ export class MyDayController {
                 }
             })),
             actions: [new ActionButtonModel({
-                labelStr: "Done", iconClass: ICONS.Success,
+                labelStr: t("Done"), iconClass: ICONS.Success,
                 onClick: () => {
                     dialog.close();
                     if (metrics !== this.userSession.metrics) return;
@@ -697,18 +698,18 @@ export class MyDayController {
         const field = { type: "decimal" as const, value: String(get().inputs?.[key] ?? "") };
         const edit = new SettingsDialogModel({
             title: unit ? label + " (" + unit + ")" : label,
-            message: "Only for this " + summary.period + ". Clear the field to remove your entry.",
+            message: t("Only for this period. Clear the field to remove your entry."),
             field,
             actions: [new ActionButtonModel({
-                labelStr: "Apply", iconClass: ICONS.Success,
+                labelStr: t("Apply"), iconClass: ICONS.Success,
                 onClick: () => {
                     if (metrics !== this.userSession.metrics) return;
-                    const raw = field.value.trim().replace(",", ".");
+                    const raw = numericInput(field.value);
                     const value = Number(raw);
                     if (raw && (!Number.isFinite(value) || value <= 0 || (key === "bodyFat" && value > 100))) {
                         dialog.update(new SettingsDialogModel({
-                            title: key === "bodyFat" ? "Enter a percentage up to 100" : "Enter a positive number",
-                            state: "error", dismissLabel: "Try again", onDismiss: () => dialog.update(edit)
+                            title: key === "bodyFat" ? t("Enter a percentage up to 100") : t("Enter a positive number"),
+                            state: "error", dismissLabel: t("Try again"), onDismiss: () => dialog.update(edit)
                         }));
                         return;
                     }
@@ -783,7 +784,7 @@ export class MyDayController {
         const metrics = this.userSession.metrics;
         const dialog = this.screen.dialog;
         const progress = new SettingsDialogModel({
-            title: "Syncing device data…", state: "busy", dismissLabel: "Hide"
+            title: t("Syncing device data…"), state: "busy", dismissLabel: t("Hide")
         });
         dialog.update(progress);
         const result = await this.syncFromDevice(date, true).catch((error): DeviceSyncResult => ({
@@ -796,15 +797,15 @@ export class MyDayController {
         await this.refreshIfDate(date);
         if (!dialog.isShowing(progress)) return;
         const openHealthConnect = () => new ActionButtonModel({
-            labelStr: "Open Health Connect", iconClass: ICONS.SettingsHealth,
+            labelStr: t("Open Health Connect"), iconClass: ICONS.SettingsHealth,
             onClick: async () => {
                 dialog.close();
                 try {
                     await this.deviceMetricsSyncService?.configure();
                 } catch {
                     dialog.update(new SettingsDialogModel({
-                        title: "Couldn’t open Health Connect", state: "error",
-                        message: "Open Health Connect from Android settings and try again."
+                        title: t("Couldn’t open Health Connect"), state: "error",
+                        message: t("Open Health Connect from Android settings and try again.")
                     }));
                 }
             }
@@ -813,18 +814,18 @@ export class MyDayController {
             const { stage, code } = result?.error ?? { stage: "process", code: "NO_RESULT" };
             const details = import.meta.env.VITE_ENVIRONMENT === "development" ? ` (${code})` : "";
             const title = {
-                availability: "Health Connect is unavailable",
-                process: "Couldn’t process device data",
-                save: "Couldn’t save device data"
+                availability: t("Health Connect is unavailable"),
+                process: t("Couldn’t process device data"),
+                save: t("Couldn’t save device data")
             };
             const message = {
                 availability: code === "UPDATE_REQUIRED"
-                    ? "Check that Health Connect is installed, enabled and up to date, then try again."
-                    : "Health Connect isn’t available on this device. Pulse will check again on your next sync.",
-                process: "Pulse couldn’t finish importing the selected day. Previous values may still be shown.",
+                    ? t("Check that Health Connect is installed, enabled and up to date, then try again.")
+                    : t("Health Connect isn’t available on this device. Pulse will check again on your next sync."),
+                process: t("Pulse couldn’t finish importing the selected day. Previous values may still be shown."),
                 save: code === "LOCAL_STORAGE_FULL"
-                    ? "Pulse’s local storage is full. Some readings may not be saved."
-                    : "Pulse couldn’t save all readings for the selected day on this device."
+                    ? t("Pulse’s local storage is full. Some readings may not be saved.")
+                    : t("Pulse couldn’t save all readings for the selected day on this device.")
             };
             dialog.update(new SettingsDialogModel({
                 title: title[stage], state: "error", message: message[stage] + details
@@ -835,11 +836,11 @@ export class MyDayController {
             const limited = result.permissionError === "RATE_LIMITED";
             const details = import.meta.env.VITE_ENVIRONMENT === "development" ? ` (${result.permissionError})` : "";
             dialog.update(new SettingsDialogModel({
-                title: limited ? "Health Connect has paused reads" : "Couldn’t reach Health Connect",
+                title: limited ? t("Health Connect has paused reads") : t("Couldn’t reach Health Connect"),
                 state: "error",
-                message: (limited ? "Wait before syncing again." :
-                    "Open Health Connect, then return to Pulse and try again.") +
-                    " Your saved readings haven’t changed." + details,
+                message: (limited ? t("Wait before syncing again.") :
+                    t("Open Health Connect, then return to Pulse and try again.")) +
+                    " " + t("Your saved readings haven’t changed.") + details,
                 actions: limited ? [] : [openHealthConnect()]
             }));
             return;
@@ -850,31 +851,31 @@ export class MyDayController {
         }
         const messages: string[] = [];
         const actions: ActionButtonModel[] = [];
-        const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+        const day = (d: Date) => d.toLocaleDateString(locale, { day: "numeric", month: "short" });
         if (result.failed.length) {
             const permissions = result.permissions;
-            const denied = result.failed.filter(item => item.reason === "access").map(item => item.name);
+            const denied = result.failed.filter(item => item.reason === "access").map(item => t(item.name[0].toUpperCase() + item.name.slice(1)));
             if (denied.length) {
-                messages.push("In Health Connect, go to App permissions → Pulse and check read access for " +
+                messages.push(t("In Health Connect, go to App permissions → Pulse and check read access for these metrics.") + " " +
                     denied.join(", ") + ".");
                 actions.push(openHealthConnect());
             }
             if (result.failed.some(item => item.reason === "limit"))
-                messages.push("Health Connect has paused reads. Wait before trying again.");
+                messages.push(t("Health Connect has paused reads. Wait before trying again."));
             if (result.failed.some(item => item.reason === "busy"))
-                messages.push("Health Connect is syncing. Try again when it finishes.");
+                messages.push(t("Health Connect is syncing. Try again when it finishes."));
             if (permissions) {
                 messages.push(`${day(date)} · Android API ${permissions.androidApi} · ${5 - permissions.missingDaily.length}/5 read permissions enabled.`);
                 const codes = new Set(result.failed.map(item => item.code));
                 for (const code of codes) {
-                    const names = result.failed.filter(item => item.code === code).map(item => item.name);
-                    messages.push(`${code} (${names.length === 5 ? "all five reads" : names.join(", ")}).`);
+                    const names = result.failed.filter(item => item.code === code).map(item => t(item.name[0].toUpperCase() + item.name.slice(1)));
+                    messages.push(`${code} (${names.length === 5 ? t("all five reads") : names.join(", ")}).`);
                 }
             } else {
                 const other = result.failed.filter(item => item.reason === "unknown");
-                if (other.length) messages.push("Couldn’t refresh " + other.map(item => item.name).join(", ") + ".");
+                if (other.length) messages.push(t("Couldn’t refresh these metrics.") + " " + other.map(item => t(item.name[0].toUpperCase() + item.name.slice(1))).join(", ") + ".");
             }
-            messages.push("Previous values may still be shown.");
+            messages.push(t("Previous values may still be shown."));
         }
         if (result.activity) {
             const { sessions, hevy } = result.activity;
@@ -883,7 +884,7 @@ export class MyDayController {
         }
         const failed = result.failed.length > 0;
         dialog.update(new SettingsDialogModel({
-            title: failed ? "Couldn’t sync all device data" : "Device sync complete",
+            title: failed ? t("Couldn’t sync all device data") : t("Device sync complete"),
             state: failed ? "error" : "success",
             message: messages.join(" "), actions
         }));
@@ -924,17 +925,17 @@ export class MyDayController {
         let dailyJournaltext = [];
 
         // https://hevy.com/workout/FNNqHdwBvc0
-        dailyJournaltext.push("😪 Sleep");
+        dailyJournaltext.push("😪 " + t("Sleep"));
         dailyJournaltext.push(sleepText);             // 7h 30m
         dailyJournaltext.push(``);
-        dailyJournaltext.push(`🥩 Food`);
-        dailyJournaltext.push(`${calories} calories`) // 2584 calories
-        dailyJournaltext.push(`${protein}g protein`)  // 184g protein
-        dailyJournaltext.push(`${carbs}g carbs`)      // 289g carbs
-        dailyJournaltext.push(`${fat}g fat`)          // 77g fat
+        dailyJournaltext.push("🥩 " + t("Food"));
+        dailyJournaltext.push(calories.toLocaleString(locale) + " " + t("Calories")) // 2584 calories
+        dailyJournaltext.push(protein.toLocaleString(locale) + "g " + t("Protein"))  // 184g protein
+        dailyJournaltext.push(carbs.toLocaleString(locale) + "g " + t("Carbs"))      // 289g carbs
+        dailyJournaltext.push(fat.toLocaleString(locale) + "g " + t("Fat"))          // 77g fat
         nutritionNotes && dailyJournaltext.push(nutritionNotes);
         dailyJournaltext.push(``);
-        dailyJournaltext.push(`💪 Workout`);
+        dailyJournaltext.push("💪 " + t("Workout"));
         reflectionNotes && dailyJournaltext.push(reflectionNotes);
 
         await Clipboard.write({

@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 // Styles
 import "../styles/main.css"
 import "remixicon/fonts/remixicon.css";
@@ -134,7 +135,7 @@ export class MyDayScreen extends Component<MyDayScreenModel> {
         this.loading.root.hidden = !this.model.loading;
         if (this.model.loading) {
             this.loading.update(new CardModel({ content: [new CardHeaderModel({
-                title: period === "day" ? "Loading day…" : "Loading " + period + "ly report…",
+                title: period === "day" ? t("Loading day…") : t("Loading report…"),
                 iconClass: ICONS.Loading
             })] }));
         }

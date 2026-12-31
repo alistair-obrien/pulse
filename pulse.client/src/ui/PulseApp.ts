@@ -1,3 +1,4 @@
+import { t } from "../utils/Language";
 // Styles
 import './styles/colors.css';
 import './styles/main.css'
@@ -113,6 +114,11 @@ export class PulseApp {
             imageService: imageService
         });
         this.meController = new MeController({ 
+            onLanguageChange: () => {
+                journeyButton.changeLabel(t("Journey"));
+                myDayButton.changeLabel(t("My Day"));
+                meButton.changeLabel(t("Me"));
+            },
             userSession: userSession,
             imageService: imageService,
             authService: authService, 
@@ -144,7 +150,7 @@ export class PulseApp {
         const journeyButton = new ActionButton();
         journeyButton.update(
             new ActionButtonModel({
-                labelStr: "Journey", 
+                labelStr: t("Journey"),
                 iconClass: ICONS.Journey, 
                 onClick: () => {
                     const myDay = this.myDayController;
@@ -162,7 +168,7 @@ export class PulseApp {
         const myDayButton = new ActionButton();
         myDayButton.update(
             new ActionButtonModel({
-                labelStr: "My Day", 
+                labelStr: t("My Day"),
                 iconClass: ICONS.MyDay, 
                 onClick: () => {
                     const journey = this.journeyController;
@@ -180,7 +186,7 @@ export class PulseApp {
         const meButton = new ActionButton();
         meButton.update(
             new ActionButtonModel({
-                labelStr: "Me", 
+                labelStr: t("Me"),
                 iconClass: ICONS.Me, 
                 onClick: () => { this.meController.refresh(); this.changeScreen(this.meController.screen) }
         }));

@@ -1,5 +1,6 @@
 import { Component, ComponentModel } from "./Component";
 import { MetricText, MetricTextModel } from "./MetricText";
+import { locale, t } from "../../utils/Language";
 
 //01:51:00
 //13.933333333333334
@@ -48,9 +49,9 @@ export class TimeSpan extends Component<TimeSpanModel> {
         }
 
         if (hours > 0) {
-            this.hours.update(new MetricTextModel( { value: hours.toString(), unit: "h" }));
+            this.hours.update(new MetricTextModel({ value: hours.toLocaleString(locale), unit: t("h") }));
         }
 
-        this.minutes.update(new MetricTextModel({ value: minutes.toString(), unit: "m" }));
+        this.minutes.update(new MetricTextModel({ value: minutes.toLocaleString(locale), unit: t("m") }));
     }
 }

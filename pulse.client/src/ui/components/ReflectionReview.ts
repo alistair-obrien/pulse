@@ -1,3 +1,4 @@
+import { locale, t } from "../../utils/Language";
 import type { ReflectionEntry } from "../../models/PeriodSummary";
 import { fromDateKey, toDateKey, type DateKey, type ReportPeriod } from "../../utils/DateUtils";
 import { ActionButton, ActionButtonModel } from "./ActionButton";
@@ -8,10 +9,10 @@ import { SnapshotImage, SnapshotImageModel } from "./SnapshotImage";
 export function entryDate(date: DateKey, period: ReportPeriod) {
     const day = fromDateKey(date);
     if (period === "year") {
-        const short = (d: Date) => d.toLocaleDateString("en-GB", { month: "short" });
+        const short = (d: Date) => d.toLocaleDateString(locale, { month: "short" });
         return short(day) + " – " + short(new Date(day.getFullYear(), day.getMonth() + 2, 1));
     }
-    return day.toLocaleDateString("en-GB", period === "month" ? { day: "numeric", month: "short" } : { month: "long" });
+    return day.toLocaleDateString(locale, period === "month" ? { day: "numeric", month: "short" } : { month: "long" });
 }
 
 export class ReflectionReviewModel extends ComponentModel<ReflectionReview> {
@@ -35,7 +36,7 @@ export class ReflectionReview extends Component<ReflectionReviewModel> {
         this.root.className = "reflection-review";
         this.root.replaceChildren();
         if (!entries.length) {
-            this.root.textContent = "Choose the days you want to remember this month.";
+            this.root.textContent = t("Choose the days you want to remember this month.");
             return;
         }
         const chapters = period === "year";
@@ -47,9 +48,9 @@ export class ReflectionReview extends Component<ReflectionReviewModel> {
         const select = (index: number) => {
             const entry = entries[index];
             Array.from(list.children).forEach((child, i) => child.setAttribute("aria-pressed", String(i === index)));
-            note.textContent = entry.text || "No reflection yet.";
+            note.textContent = entry.text || t("No reflection yet.");
             open.update(new ActionButtonModel({
-                labelStr: "Open Q" + (index + 1), iconClass: ICONS.SettingsNext, onClick: () => onOpen(entry.date)
+                labelStr: t("Open quarter {0}", index + 1), iconClass: ICONS.SettingsNext, onClick: () => onOpen(entry.date)
             }));
         };
         entries.forEach((entry, index) => {
@@ -73,7 +74,7 @@ export class ReflectionReview extends Component<ReflectionReviewModel> {
                 button.onclick = () => select(index);
             } else {
                 const text = document.createElement("span");
-                text.append(label, entry.text || (period === "month" ? "View snapshots" : "No reflection yet."));
+                text.append(label, entry.text || (period === "month" ? t("View snapshots") : t("No reflection yet.")));
                 const arrow = document.createElement("i");
                 arrow.className = ICONS.SettingsNext;
                 button.append(text, arrow);

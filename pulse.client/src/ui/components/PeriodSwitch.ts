@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import "../styles/shared-journey-entry.css";
 import { periods, type Period } from "../../utils/DateUtils";
 import { Component } from "./Component";
@@ -12,7 +13,6 @@ export class PeriodSwitch extends Component<DateRowModel> {
         super();
         this.root.className = "journey-filter period-switch";
         this.root.setAttribute("role", "group");
-        this.root.setAttribute("aria-label", "Reflection period");
         for (const period of Object.keys(periods) as Period[]) {
             const button = new ActionButton();
             button.update(new ActionButtonModel({
@@ -27,7 +27,9 @@ export class PeriodSwitch extends Component<DateRowModel> {
     }
 
     protected render() {
+        this.root.setAttribute("aria-label", t("Reflection period"));
         for (const [period, button] of this.buttons) {
+            button.changeLabel(t(periods[period].label));
             button.root.setAttribute("aria-pressed", String(period === this.model.period));
         }
     }

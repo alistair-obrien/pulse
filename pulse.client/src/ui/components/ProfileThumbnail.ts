@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import '../styles/profile-thumbnail.css';
 import { Component, ComponentModel } from './Component';
 
@@ -14,7 +15,7 @@ export class ProfileThumbnail extends Component<ProfileThumbnailModel> {
         this.root.className = "profile-thumbnail";
         
         this.image = document.createElement("img");
-        this.image.alt = "Profile";
+        this.image.alt = t("Profile");
         this.image.draggable = false;
 
         this.root.append(this.image);

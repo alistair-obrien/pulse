@@ -1,8 +1,9 @@
 .report-section {
+    overflow-wrap: anywhere;
     --ink: #4f7b69;
     container-type: inline-size;
     margin: 0 4px 4px;
-    text-align: left;
+    text-align: start;
     color: var(--primary-text-muted);
     font: 650 12px/1.4 Manrope, sans-serif;
     font-variant-numeric: tabular-nums;
@@ -23,7 +24,7 @@
     justify-content: center;
     gap: 3px;
     color: inherit;
-    text-align: left;
+    text-align: start;
     font: inherit;
     border: none;
     background: transparent;
@@ -36,11 +37,12 @@ button.month-cell, button.graph-name { cursor: pointer; }
     padding: 11px 4px;
 }
 
-.month-cell:nth-child(even) { padding-left: 18px; }
+.month-cell:nth-child(even) { padding-inline-start: 18px; }
 .month-cell:nth-child(even)::before {
     content: "";
     position: absolute;
-    inset: 12px auto 12px 0;
+    inset-block: 12px;
+    inset-inline-start: 0;
     width: 1px;
     background: var(--border);
 }
@@ -48,7 +50,7 @@ button.month-cell, button.graph-name { cursor: pointer; }
 .month-cell:nth-last-child(-n+2) { padding-bottom: 2px; }
 .month-cell strong { font-size: 21px; color: #344339; letter-spacing: -.5px; }
 .report-section small { color: var(--ink); font: 650 11px/1.35 Manrope, sans-serif; }
-.report-section i { font-size: 11px; color: var(--settings-muted); margin-left: 5px; }
+.report-section i { font-size: 11px; color: var(--settings-muted); margin-inline-start: 5px; }
 .report-section .height-reading { flex-direction: row; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px; }
 .height-reading strong { font-size: 14px; }
 
@@ -68,12 +70,16 @@ button.month-cell, button.graph-name { cursor: pointer; }
     text-align: center;
 }
 
-.quarter-axis span:first-child { text-align: left; }
+.quarter-axis span:first-child { text-align: start; }
+:root[dir="rtl"] .quarter-axis,
+:root[dir="rtl"] .graph-row { direction: ltr; }
+:root[dir="rtl"] .quarter-axis span,
+:root[dir="rtl"] .graph-name { direction: rtl; }
 .quarter-axis + .graph-row { border: none; }
 .graph-name strong { order: 1; font-size: 14px; color: #37493b; }
 .graph-name > small { order: 2; font-size: 10.5px; color: var(--secondary-text); }
 .graph-name .trend-change { color: var(--ink); }
-.graph-name span small { margin-left: 3px; font-size: 10px; color: var(--secondary-text); }
+.graph-name span small { margin-inline-start: 3px; font-size: 10px; color: var(--secondary-text); }
 .graph-row:last-child { padding-bottom: 2px; }
 .graph-data { text-align: center; min-width: 0; }
 .mini-plot {

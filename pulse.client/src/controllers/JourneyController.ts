@@ -1,3 +1,4 @@
+import { language, locale, t } from "../utils/Language";
 import type { API } from "../api/API";
 import { MetricTypeIds, type MetricTypeId, type MetricTypes } from "../models/MetricRegistry";
 import { JourneyStep } from "../models/JourneyStep";
@@ -94,7 +95,7 @@ export class JourneyController {
                 onDateChangeRequest: next => this.refresh(next, period),
                 onPeriodChange: next => this.refresh(date, next)
             }),
-            group: new JourneyStepGroupModel({ label: "Loading…" }),
+            group: new JourneyStepGroupModel({ label: t("Loading…") }),
             onlyMe: this.model?.onlyMe ?? false,
             onFilterChange: onlyMe => {
                 this.model.onlyMe = onlyMe;
@@ -118,13 +119,13 @@ export class JourneyController {
         } catch {
             if (model !== this.model) return;
             this.steps = undefined;
-            model.group.label = "Couldn’t load Journey";
+            model.group.label = t("Couldn’t load Journey");
         }
         this.screen.update(model);
     }
 
     private buildGroup(steps: JourneyStep[]) {
-        const group = new JourneyStepGroupModel({ label: "0 reflections" });
+        const group = new JourneyStepGroupModel({ label: t("Reflections") + " · 0" });
         let reflections = 0;
         for (const step of steps) {
             const mine = step.userId === this.userSession.userId;
@@ -140,19 +141,19 @@ export class JourneyController {
             const { date, period } = this.model.dateRowModel;
             const empty = new JourneyStepCardModel();
             const title = this.model.onlyMe && this.authService.isLoggedIn()
-                ? "You haven’t shared this " + period + " yet" : "No entries for this " + period;
+                ? t("You haven’t shared anything for this period.") : t("No entries for this period.");
             empty.card.content.push(
                 new CardHeaderModel({ title, iconClass: ICONS.Reflection }),
                 new ActionButtonModel({
-                    labelStr: "Write a reflection in My Day", iconClass: ICONS.Edit,
+                    labelStr: t("Write a reflection in My Day"), iconClass: ICONS.Edit,
                     onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), period)
                 })
             );
             group.journeyStepCards.push(empty);
         } else if (count === reflections) {
-            group.label = count === 1 ? "1 reflection" : count + " reflections";
+            group.label = language === "en" ? (count === 1 ? "1 reflection" : count + " reflections") : t("Reflections") + " · " + count;
         } else {
-            group.label = count === 1 ? "1 entry" : count + " entries";
+            group.label = language === "en" ? (count === 1 ? "1 entry" : count + " entries") : t("Entries") + " · " + count;
         }
         return group;
     }
@@ -160,7 +161,7 @@ export class JourneyController {
     private likeButton(step: JourneyStep) {
         return new ActionButtonModel({
             iconClass: step.liked ? ICONS.LikeFilled : ICONS.Like,
-            labelStr: step.likesCount.toLocaleString(),
+            labelStr: step.likesCount.toLocaleString(locale),
             onClick: () => this.toggleLike(step)
         });
     }
@@ -187,7 +188,7 @@ export class JourneyController {
         } catch {
             if (this.steps?.includes(step)) {
                 this.setLiked(step, previous);
-                this.screen.showError("Couldn’t update like");
+                this.screen.showError(t("Couldn’t update like"));
             }
         } finally {
             this.pendingLikes.delete(step.id);
@@ -199,7 +200,7 @@ export class JourneyController {
         const content = card.card.content;
         card.stepId = step.id;
         card.profile = new CardIdHeaderModel({
-            userName: (step.userName || "Pulse user") + (mine ? " (You)" : ""),
+            userName: (step.userName || t("Pulse user")) + (mine ? " (" + t("You") + ")" : ""),
             userImage: new ProfileThumbnailModel({ imageUrl: step.userProfilePicture })
         });
         if (this.authService.isLoggedIn()) card.like = this.likeButton(step);
@@ -236,25 +237,25 @@ export class JourneyController {
 
         const steps = step.getMetric(MetricTypeIds.Steps);
         if (steps) row.content.push(new InlineMetricModel({
-            name: this.model.dateRowModel.period !== "day" ? "Total steps" : "Steps", iconClass: ICONS.Steps,
-            metricValue: new MetricTextModel({ value: steps.toLocaleString() })
+            name: this.model.dateRowModel.period !== "day" ? t("Total steps") : t("Steps"), iconClass: ICONS.Steps,
+            metricValue: new MetricTextModel({ value: steps.toLocaleString(locale) })
         }));
         const averageSleep = step.getMetric(MetricTypeIds.AverageSleep);
         if (averageSleep) row.content.push(new InlineMetricModel({
-            name: "Avg. sleep", iconClass: ICONS.Sleep, metricValue: new TimeSpanModel({ time: averageSleep })
+            name: t("Avg. sleep"), iconClass: ICONS.Sleep, metricValue: new TimeSpanModel({ time: averageSleep })
         }));
         const workouts = step.getMetric(MetricTypeIds.WorkoutCount);
         if (workouts) row.content.push(new InlineMetricModel({
-            name: "Workouts", iconClass: ICONS.Activity, metricValue: new MetricTextModel({ value: String(workouts) })
+            name: t("Workouts"), iconClass: ICONS.Activity, metricValue: new MetricTextModel({ value: String(workouts) })
         }));
         const sleep = step.getMetric(MetricTypeIds.Sleep).reduce((sum, log) => sum + log.sleepHours, 0);
         if (sleep) row.content.push(new InlineMetricModel({
-            name: "Sleep", iconClass: ICONS.Sleep, metricValue: new TimeSpanModel({ time: sleep })
+            name: t("Sleep"), iconClass: ICONS.Sleep, metricValue: new TimeSpanModel({ time: sleep })
         }));
         const heartRate = step.getMetric(MetricTypeIds.RestingHeartRate);
         if (heartRate) row.content.push(new InlineMetricModel({
-            name: "Resting HR", iconClass: ICONS.RestingHeartRate,
-            metricValue: new MetricTextModel({ value: heartRate.toLocaleString(), unit: "bpm" })
+            name: t("Resting HR"), iconClass: ICONS.RestingHeartRate,
+            metricValue: new MetricTextModel({ value: heartRate.toLocaleString(locale), unit: "bpm" })
         }));
         if (row.content.length) content.push(row);
 
@@ -262,8 +263,8 @@ export class JourneyController {
         for (const { id, name, unit } of nutrition) {
             const value = Math.round(step.getMetric(id));
             if (value) nutritionRow.content.push(new MetricCardModel({
-                name, iconClass: ICONS.None,
-                metricValue: new MetricTextModel({ value: value.toLocaleString(), unit })
+                name: t(name), iconClass: ICONS.None,
+                metricValue: new MetricTextModel({ value: value.toLocaleString(locale), unit })
             }));
         }
         if (nutritionRow.content.length) content.push(nutritionRow);
@@ -276,7 +277,7 @@ export class JourneyController {
         const menu = new ContextMenuModel({ isOpen: true, items: [] });
         if (this.authService.isLoggedIn()) {
             if (period === "day") menu.items.push({
-                label: "Shared stats", iconClass: ICONS.SettingsHealth,
+                label: t("Shared stats"), iconClass: ICONS.SettingsHealth,
                 onClick: () => this.publish({
                     dateKey: step.date,
                     previous: step,
@@ -286,19 +287,19 @@ export class JourneyController {
                 })
             });
             menu.items.push({
-                label: "Unpublish Journey Step", iconClass: ICONS.Delete,
+                label: t("Unpublish Journey Step"), iconClass: ICONS.Delete,
                 onClick: async () => {
                     try {
                         await this.api.deleteJournalStep(step.date, period);
                         await this.refresh();
                     } catch {
-                        if (this.steps?.includes(step)) this.screen.showError("Couldn’t unpublish entry");
+                        if (this.steps?.includes(step)) this.screen.showError(t("Couldn’t unpublish entry"));
                     }
                 }
             });
         }
         menu.items.push({
-            label: "Edit in My Day", iconClass: ICONS.Edit,
+            label: t("Edit in My Day"), iconClass: ICONS.Edit,
             onClick: () => this.pulseApp.openMyDayAtDate(toDateKey(date), period)
         });
         this.pulseApp.openContextMenu(menu);
@@ -345,7 +346,7 @@ export class JourneyController {
         const { dateKey, dialog, previous, statsOnly } = args;
         if (!this.authService.isLoggedIn()) {
             dialog.update(new SettingsDialogModel({
-                title: "Sign in to publish", message: "Sign in from Me to share your reflection in Journey."
+                title: t("Sign in to publish"), message: t("Sign in from Me to share your reflection in Journey.")
             }));
             return;
         }
@@ -354,13 +355,13 @@ export class JourneyController {
 
         let metrics: Partial<MetricTypes>;
         if (statsOnly) {
-            const loading = new SettingsDialogModel({ title: "Loading shared stats…", state: "busy", dismissLabel: "Cancel" });
+            const loading = new SettingsDialogModel({ title: t("Loading shared stats…"), state: "busy", dismissLabel: t("Cancel") });
             dialog.update(loading);
             try {
                 metrics = await this.api.getMetrics(dateKey) ?? {};
             } catch {
                 if (dialog.isShowing(loading)) {
-                    dialog.update(new SettingsDialogModel({ title: "Couldn’t load shared stats", state: "error" }));
+                    dialog.update(new SettingsDialogModel({ title: t("Couldn’t load shared stats"), state: "error" }));
                 }
                 return;
             }
@@ -376,7 +377,7 @@ export class JourneyController {
             if (!value) continue;
             if (previous?.metrics[id] != null) selected.add(id);
             choices.push(new SettingRowModel({
-                iconClass: ICONS.Unchecked, labelStr: name, value, isChecked: () => selected.has(id),
+                iconClass: ICONS.Unchecked, labelStr: t(name), value, isChecked: () => selected.has(id),
                 onClick: () => {
                     if (selected.has(id)) selected.delete(id);
                     else selected.add(id);
@@ -387,24 +388,24 @@ export class JourneyController {
         const entry = statsOnly ? previous?.metrics : metrics;
         const hasJournal = entry?.Reflection?.trim() || entry?.Snapshots?.length;
         if (!choices.length && !hasJournal) {
-            dialog.update(new SettingsDialogModel({ title: "Nothing to share", message: "Add a reflection, photo or stats in My Day." }));
+            dialog.update(new SettingsDialogModel({ title: t("Nothing to share"), message: t("Add a reflection, photo or stats in My Day.") }));
             return;
         }
 
         const model = new SettingsDialogModel({
-            title: "Shared stats",
+            title: t("Shared stats"),
             message: statsOnly
-                ? "Only checked stats will be shared. Your published reflection and photos stay the same."
-                : "Your reflection, photos and checked stats will be visible to everyone in Journey.",
+                ? t("Only checked stats will be shared. Your published reflection and photos stay the same.")
+                : t("Your reflection, photos and checked stats will be visible to everyone in Journey."),
             choices,
             actions: [new ActionButtonModel({
-                labelStr: statsOnly ? "Save changes" : previous ? "Update" : "Publish",
+                labelStr: statsOnly ? t("Save changes") : previous ? t("Update") : t("Publish"),
                 iconClass: ICONS.PublishToServer,
                 onClick: async () => {
                     if (!selected.size && !hasJournal) {
                         dialog.update(new SettingsDialogModel({
-                            title: "Choose a stat", message: "This day has no reflection or photos to share.",
-                            dismissLabel: "Back", onDismiss: () => dialog.update(model)
+                            title: t("Choose a stat"), message: t("This day has no reflection or photos to share."),
+                            dismissLabel: t("Back"), onDismiss: () => dialog.update(model)
                         }));
                         return;
                     }
@@ -420,7 +421,7 @@ export class JourneyController {
         const { dateKey, previous, dialog } = args;
         const reflection = this.userSession.metrics.resolveMetric(dateKey, periods[period].reflection);
         if (!reflection.text.trim()) {
-            dialog.update(new SettingsDialogModel({ title: "Write a " + period + "ly reflection first" }));
+            dialog.update(new SettingsDialogModel({ title: t("Write a reflection for this period first.") }));
             return;
         }
 
@@ -437,7 +438,7 @@ export class JourneyController {
             }));
         };
         if (reflection.intention.trim()) {
-            choice("intention", "Next cycle changes", "", !!previous?.metrics.Reflection?.includes("\n\nNext cycle changes\n"));
+            choice("intention", t("Next cycle changes"), "", !!previous?.metrics.Reflection?.includes("\n\nNext cycle changes\n"));
         }
         const report = reportValues(summary, reflection);
         const shared = previous?.metrics.Report ?? previous?.metrics.MonthlyReport;
@@ -447,32 +448,32 @@ export class JourneyController {
                 if (!entry) continue;
                 const checked = !!shared?.[stat.id] || (stat.id === "sleep" && !!previous?.metrics.AverageSleep)
                     || (stat.id === "workouts" && !!previous?.metrics.WorkoutCount);
-                choice(stat.id, stat.label, formatStat(stat, entry.value), checked);
+                choice(stat.id, t(stat.label), formatStat(stat, entry.value), checked);
             }
         }
-        if (summary.steps) choice("Steps", "Total steps", summary.steps.toLocaleString(), !!previous?.metrics.Steps);
+        if (summary.steps) choice("Steps", t("Total steps"), summary.steps.toLocaleString(locale), !!previous?.metrics.Steps);
         if (Object.values(report).some(entry => entry.change != null)) {
-            choice("changes", "Include " + period + "ly changes", "", Object.values(shared ?? {}).some(entry => entry.change != null));
+            choice("changes", t("Include changes since the previous period"), "", Object.values(shared ?? {}).some(entry => entry.change != null));
         }
         if (Object.values(report).some(entry => entry.goal != null)) {
-            choice("goals", "Include nutrition goals", "", Object.values(shared ?? {}).some(entry => entry.goal != null));
+            choice("goals", t("Include nutrition goals"), "", Object.values(shared ?? {}).some(entry => entry.goal != null));
         }
         const photos = previous?.getMetric(MetricTypeIds.Snapshots) ?? [];
         const numbers = new Map<DateKey, number>();
         summary.moments.forEach((moment, index) => {
-            const date = fromDateKey(moment.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+            const date = fromDateKey(moment.date).toLocaleDateString(locale, { day: "numeric", month: "short" });
             const number = (numbers.get(moment.date) ?? 0) + 1;
             numbers.set(moment.date, number);
-            choice(String(index), "Photo · " + date, "#" + number,
+            choice(String(index), t("Photo") + " · " + date, "#" + number,
                 photos.some(photo => photo.imageUrl === moment.imageUrl), moment.imageUrl);
         });
 
         dialog.update(new SettingsDialogModel({
-            title: "Share " + periodTitle(fromDateKey(dateKey), period) + "?",
-            message: "Everyone in Journey will see your reflection and only the extras you select. Changes and goals apply to selected stats.",
+            title: t("Share {0}?", periodTitle(fromDateKey(dateKey), period)),
+            message: t("Everyone in Journey will see your reflection and only the extras you select. Changes and goals apply to selected stats."),
             choices,
             actions: [new ActionButtonModel({
-                labelStr: previous ? "Update" : "Publish", iconClass: ICONS.PublishToServer,
+                labelStr: previous ? t("Update") : t("Publish"), iconClass: ICONS.PublishToServer,
                 onClick: () => this.saveEntry(args, async () => {
                     await this.cloudSyncService.saveReport(dateKey, period, reflection);
                     const selectedReport: ReportStats = {};
@@ -510,14 +511,14 @@ export class JourneyController {
 
     private async saveEntry(args: PublishArgs, save: () => Promise<unknown>) {
         const { dialog } = args;
-        const saving = new SettingsDialogModel({ state: "busy", title: "Saving…", dismissLabel: "Hide" });
+        const saving = new SettingsDialogModel({ state: "busy", title: t("Saving…"), dismissLabel: t("Hide") });
         dialog.update(saving);
         try {
             const saved = await save();
             if (!saved) throw new Error("Journey entry was not saved");
         } catch {
             if (dialog.isShowing(saving)) {
-                dialog.update(new SettingsDialogModel({ title: "Couldn’t save Journey entry", state: "error" }));
+                dialog.update(new SettingsDialogModel({ title: t("Couldn’t save Journey entry"), state: "error" }));
             }
             return;
         }
@@ -537,6 +538,6 @@ export class JourneyController {
             return hours ? getHoursAndMinutesStrFromTime(hours) : "";
         }
         const value = metrics[id];
-        return typeof value === "number" && value ? Math.round(value).toLocaleString() + " " + unit : "";
+        return typeof value === "number" && value ? Math.round(value).toLocaleString(locale) + " " + unit : "";
     }
 }

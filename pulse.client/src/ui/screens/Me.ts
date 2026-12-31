@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import "../styles/me.css";
 import { Component, ComponentModel } from "../components/Component";
 import { Div, DivModel } from "../components/Div";
@@ -8,6 +9,7 @@ import { SettingsDialog } from "../components/SettingsDialog";
 export class MeScreen extends Component<MeScreenModel> {
     readonly dialog = new SettingsDialog();
 
+    private readonly title = document.createElement("h2");
     private readonly profile = document.createElement("button");
     private readonly avatar = document.createElement("span");
     private readonly thumbnail = new ProfileThumbnail();
@@ -22,8 +24,6 @@ export class MeScreen extends Component<MeScreenModel> {
         const container = new Div();
         container.className = "me-screen";
         const header = document.createElement("header");
-        const title = document.createElement("h2");
-        title.textContent = "Me";
 
         this.profile.className = "me-profile";
         this.avatar.className = "me-avatar";
@@ -33,15 +33,16 @@ export class MeScreen extends Component<MeScreenModel> {
         const edit = document.createElement("i");
         edit.className = ICONS.EditTextField;
         this.profile.append(this.avatar, identity, edit);
-        header.append(title, this.profile);
+        header.append(this.title, this.profile);
         container.append(header, this.menu);
         this.append(container, this.dialog);
     }
 
     protected render(): void {
         const { displayName, profileImage, signedIn, onEditName, menu } = this.model;
-        this.name.textContent = displayName || "Your profile";
-        this.status.textContent = signedIn ? "Signed in" : "Local profile";
+        this.title.textContent = t("Me");
+        this.name.textContent = displayName || t("Your profile");
+        this.status.textContent = signedIn ? t("Signed in") : t("Local profile");
         this.profile.onclick = onEditName;
         if (profileImage) {
             this.thumbnail.update(profileImage);

@@ -1,3 +1,4 @@
+import { t } from "../utils/Language";
 import { parse } from "csv-parse/browser/esm/sync";
 import type { ActivityLogData, ActivityType } from "../models/ActivityLogData";
 import type { MetricReading } from "../repositories/MetricsRepository/MetricCache";
@@ -28,25 +29,25 @@ export function parseCsv(csv: string): CsvImport {
             record_delimiter: ["\r\n", "\n", "\r"]
         });
     } catch {
-        throw new Error("Check that this is the original CSV export with one header row.");
+        throw new Error(t("Check that this is the original CSV export with one header row."));
     }
     const header = Object.keys(rows[0] ?? {});
     const today = toDateKey(new Date());
     if (header.includes("Date") && Object.values(nutrients).every(name => header.includes(name))) {
         if (header.some(name => /^(diary )?group$/i.test(name)))
-            throw new Error("Export daily nutrition totals with diary group rows turned off.");
+            throw new Error(t("Export daily nutrition totals with diary group rows turned off."));
         return nutrition(rows, today);
     }
     if (["title", "start_time", "end_time", "exercise_title", "duration_seconds"].every(name => header.includes(name)))
         return workouts(rows, today);
     if (["date", "weight_kg", "fat_percent"].every(name => header.includes(name)))
         return measurements(rows, today);
-    throw new Error("Choose a Cronometer Daily Nutrition CSV or a Hevy workout or measurement CSV.");
+    throw new Error(t("Choose a Cronometer Daily Nutrition CSV or a Hevy workout or measurement CSV."));
 }
 
 function number(value: string, row: number) {
     if (!/^\d+(\.\d+)?$/.test(value) || !Number.isFinite(Number(value)))
-        throw new Error("Check the numbers on row " + (row + 2) + ".");
+        throw new Error(t("Check the numbers on row {0}.", row + 2));
     return Number(value);
 }
 
@@ -57,15 +58,15 @@ function nutrition(rows: Row[], today: string): CsvImport {
     for (const [i, row] of rows.entries()) {
         const date = row.Date;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || toDateKey(fromDateKey(date)) !== date)
-            throw new Error("Check the date on row " + (i + 2) + ".");
+            throw new Error(t("Check the date on row {0}.", i + 2));
         if (date > today || ids.every(id => !row[nutrients[id]])) continue;
-        if (dates.has(date)) throw new Error("Repeated date on row " + (i + 2) + ". Export daily totals without diary groups.");
+        if (dates.has(date)) throw new Error(t("Repeated date on row {0}. Export daily totals without diary groups.", i + 2));
         const day = ids.map(id => ({ date, id, value: number(row[nutrients[id]], i) }));
         if (day.every(reading => reading.value === 0)) continue;
         dates.add(date);
         readings.push(...day);
     }
-    if (!dates.size) throw new Error("No logged nutrition days found through today.");
+    if (!dates.size) throw new Error(t("No logged nutrition days found through today."));
     return { kind: "nutrition", dates: [...dates].sort(), readings, count: dates.size, skipped: rows.length - dates.size };
 }
 
@@ -74,7 +75,7 @@ const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 function hevyTime(value: string, row: number) {
     const match = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4}), (\d{1,2}):(\d{2})$/.exec(value);
-    const invalid = () => new Error("Check the Hevy date and time on row " + (row + 2) + ".");
+    const invalid = () => new Error(t("Check the Hevy date and time on row {0}.", row + 2));
     if (!match) throw invalid();
     const [, day, name, year, hour, minute] = match;
     const month = months.indexOf(name);
@@ -94,7 +95,7 @@ function measurements(rows: Row[], today: string): CsvImport {
         for (const [key, raw] of Object.entries(row)) {
             if (!raw || !(key === "weight_kg" || key === "fat_percent" || /^[a-z_]+_cm$/.test(key))) continue;
             const value = number(raw, i);
-            if (key === "fat_percent" && value > 100) throw new Error("Check body fat on row " + (i + 2) + ".");
+            if (key === "fat_percent" && value > 100) throw new Error(t("Check body fat on row {0}.", i + 2));
             const id = date + key;
             if (value && minutes >= (times.get(id) ?? -1)) {
                 times.set(id, minutes);
@@ -103,7 +104,7 @@ function measurements(rows: Row[], today: string): CsvImport {
         }
         if (Object.keys(values).length) days.set(date, values);
     }
-    if (!days.size) throw new Error("No measurements found through today.");
+    if (!days.size) throw new Error(t("No measurements found through today."));
     const dates = [...days.keys()].sort();
     const readings: MetricReading[] = dates.map(date => ({ date, id: "BodyMeasurements", value: days.get(date)! }));
     return { kind: "measurements", dates, readings, count: days.size, skipped: 0 };
@@ -124,7 +125,7 @@ function workouts(rows: Row[], today: string): CsvImport {
             const start = hevyTime(row.start_time, i);
             const end = hevyTime(row.end_time, i);
             if (start.date > today || end.minutes < start.minutes)
-                throw new Error("Check the workout times on row " + (i + 2) + ".");
+                throw new Error(t("Check the workout times on row {0}.", i + 2));
             session = { date: start.date, duration: end.minutes - start.minutes, cardio: new Map(), strength: false };
             sessions.set(key, session);
         }

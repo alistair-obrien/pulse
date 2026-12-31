@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import { Component, ComponentModel } from './Component';
 import { ICONS } from './ICONS';
 
@@ -41,12 +42,12 @@ export class PublishButton extends Component<PublishButtonModel> {
         if (this.model.published) {
             this.root.classList.add("published");
             this.icon.className = ICONS.PublishedToServer;
-            this.label.textContent = "Update";
+            this.label.textContent = t("Update");
         }
         else {
             this.root.classList.remove("published");
             this.icon.className = ICONS.PublishToServer;
-            this.label.textContent = "Publish";
+            this.label.textContent = t("Publish");
         }
     }
 }

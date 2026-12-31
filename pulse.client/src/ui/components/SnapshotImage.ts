@@ -1,3 +1,4 @@
+import { t } from "../../utils/Language";
 import '../styles/snapshots.css';
 import { Component, ComponentModel } from './Component';
 
@@ -13,7 +14,7 @@ export class SnapshotImage extends Component<SnapshotImageModel> {
         this.root.className = "snapshot";
 
         this.image = document.createElement("img");
-        this.image.alt = "Snapshot";
+        this.image.alt = t("Snapshot");
         this.image.draggable = false;
 
         this.root.append(this.image);

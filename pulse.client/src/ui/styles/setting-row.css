@@ -10,6 +10,7 @@
 .setting-list .card + .card { margin-top: 16px; }
 
 .setting-row {
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     gap: 11px;
@@ -17,7 +18,7 @@
     min-height: 54px;
     padding: 0;
     cursor: pointer;
-    text-align: left;
+    text-align: start;
     font: 650 14px Manrope, sans-serif;
     letter-spacing: -.25px;
     color: var(--primary-text);
@@ -41,7 +42,7 @@
     height: 32px;
 }
 
-.setting-row i:last-child { margin-left: -6px; color: var(--settings-muted); }
+.setting-row i:last-child { margin-inline-start: -6px; color: var(--settings-muted); }
 .setting-row[aria-pressed] i:last-child { display: none; }
 .setting-row[aria-pressed] small { flex-shrink: 0; }
 
@@ -54,7 +55,7 @@
 }
 
 .setting-row small {
-    margin-left: auto;
+    margin-inline-start: auto;
     max-width: 38%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -62,6 +63,12 @@
     color: var(--settings-muted);
     font-size: 12px;
     font-weight: 550;
+}
+
+:root:not(:lang(en)) .setting-row:not(.preview-choice) small {
+    flex-shrink: 0;
+    white-space: normal;
+    text-align: end;
 }
 
 .settings-dialog:has(.preview-choice) {

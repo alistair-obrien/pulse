@@ -79,6 +79,19 @@
 .period-switch button span {
     padding: 2px min(2vw, 9px);
     border-radius: 20px;
+    overflow-wrap: anywhere;
+}
+
+:root:not(:lang(en)) .period-switch button span {
+    padding-inline: min(1vw, 6px);
+}
+
+:root[dir="rtl"] .journey-filter.period-switch {
+    direction: ltr;
+}
+
+:root[dir="rtl"] .period-switch button {
+    direction: rtl;
 }
 
 .period-switch button[aria-pressed="true"] span {
@@ -97,7 +110,7 @@
 }
 
 .journey-filter > span {
-    margin: 0 9px 0 auto;
+    margin-inline: auto 9px;
     font-size: 12px;
     font-weight: 600;
     color: var(--secondary-text);

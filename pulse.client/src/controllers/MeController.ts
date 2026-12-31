@@ -1,3 +1,4 @@
+import { language, languages, locale, numericInput, setLanguage, t, type Language } from "../utils/Language";
 import type { AuthService } from "../services/AuthService";
 import type { ExternalAPIMetricsSyncService } from "../services/ExternalAPIMetricsSyncService";
 import { ActionButtonModel } from "../ui/components/ActionButton";
@@ -42,9 +43,11 @@ export class MeController {
     private readonly imageService: ImageService;
     private syncDialog?: SettingsDialogModel;
     private backfillDialog?: SettingsDialogModel;
+    private readonly onLanguageChange: () => void;
 
     constructor(
         args: {
+            onLanguageChange: () => void;
             userSession:UserSession,
             authService:AuthService,
             externalAPIServices: ExternalAPIMetricsSyncService[],
@@ -54,6 +57,7 @@ export class MeController {
         }
     ) {
         this.screen = new MeScreen();
+        this.onLanguageChange = args.onLanguageChange;
         
         this.userSession = args.userSession;
         this.authService = args.authService;
@@ -67,7 +71,7 @@ export class MeController {
 
     private loginButtons(): ActionButtonModel[] {
         return this.authService.availableProviders.map(provider => new ActionButtonModel({
-            labelStr: `Sign in with ${loginProviderNames[provider] ?? provider}`,
+            labelStr: t("Sign in with {0}", loginProviderNames[provider] ?? provider),
             iconClass: loginProviderIcons[provider] ?? ICONS.None,
             onClick: () => this.login(provider)
         }));
@@ -76,7 +80,7 @@ export class MeController {
     private buildModel() {
         const profile = this.userSession.userData.getUserData();
         const signedIn = this.authService.isLoggedIn();
-        const editName = () => this.editField("Display name", profile.displayName ?? "",
+        const editName = () => this.editField(t("Display name"), profile.displayName ?? "",
             value => this.userSession.userData.setDisplayName(value));
 
         this.model = new MeScreenModel({
@@ -89,41 +93,41 @@ export class MeController {
 
         const account = new DivModel({ className: "me-account" });
         account.content = signedIn ? [new ActionButtonModel({
-            labelStr: "Sign out",
+            labelStr: t("Sign out"),
             iconClass: ICONS.LogOut,
             onClick: () => this.logout()
         })] : this.loginButtons();
 
         const connections = new CardModel({ content: [
             new SettingRowModel({
-                labelStr: "Cloud sync",
+                labelStr: t("Cloud sync"),
                 iconClass: ICONS.SettingsCloud,
-                value: this.syncDialog ? "Syncing…" : signedIn ? "On" : "Off",
+                value: this.syncDialog ? t("Syncing…") : signedIn ? t("On") : t("Off"),
                 onClick: () => this.openCloudSync()
             }),
             new SettingRowModel({
-                labelStr: "Device sync",
+                labelStr: t("Device sync"),
                 iconClass: ICONS.SettingsHealth,
-                value: "Configure",
+                value: t("Configure"),
                 onClick: () => this.configureDeviceSync()
             })
         ]});
 
         if (this.deviceMetricsSyncService?.backfill) {
             connections.content.push(new SettingRowModel({
-                labelStr: "Backfill history", iconClass: ICONS.Monthly,
-                value: this.backfillDialog ? "Importing…" : "Health Connect",
+                labelStr: t("Backfill history"), iconClass: ICONS.Monthly,
+                value: this.backfillDialog ? t("Importing…") : "Health Connect",
                 onClick: () => this.openBackfill()
             }));
         }
 
         connections.content.push(new SettingRowModel({
-            labelStr: "Import CSV", iconClass: ICONS.Import,
+            labelStr: t("Import CSV"), iconClass: ICONS.Import,
             value: "Cronometer · Hevy", onClick: () => this.selectCsv()
         }));
 
         this.externalAPIServices.forEach(service => {
-            const title = `${service.name} API key`;
+            const title = t("{0} API key", service.name);
             connections.content.push(new SettingRowModel({
                 labelStr: title,
                 iconClass: ICONS.ExtAPISync,
@@ -134,15 +138,21 @@ export class MeController {
         const illustrated = this.userSession.myDayTheme !== "Classic";
         const preferences = new CardModel({ content: [
             new SettingRowModel({
-                labelStr: "Display name",
+                labelStr: t("Language"),
+                iconClass: ICONS.SettingsLanguage,
+                value: languages[language],
+                onClick: () => this.openLanguages()
+            }),
+            new SettingRowModel({
+                labelStr: t("Display name"),
                 iconClass: ICONS.SettingsName,
                 value: profile.displayName ?? "",
                 onClick: editName
             }),
             new SettingRowModel({
-                labelStr: "Profile photo",
+                labelStr: t("Profile photo"),
                 iconClass: ICONS.SettingsPhoto,
-                value: profile.profileImage ? "Change" : "Add",
+                value: profile.profileImage ? t("Change") : t("Add"),
                 onClick: async () => {
                     const image = await this.imageService.selectImage();
                     if (!image) return;
@@ -151,36 +161,36 @@ export class MeController {
                 }
             }),
             new SettingRowModel({
-                labelStr: "My Day theme",
+                labelStr: t("My Day theme"),
                 iconClass: ICONS.SettingsLandscape,
-                value: this.userSession.myDayTheme,
+                value: t(this.userSession.myDayTheme),
                 onClick: () => this.openDayThemes()
             })
         ]});
         if (illustrated) {
             preferences.content.push(new SettingRowModel({
-                labelStr: "Daily metric icons",
+                labelStr: t("Daily metric icons"),
                 iconClass: ICONS.Unchecked,
-                value: this.userSession.metricIcons ? "On" : "Off",
+                value: this.userSession.metricIcons ? t("On") : t("Off"),
                 isChecked: () => this.userSession.metricIcons,
                 onClick: () => this.saveAppearance(() => this.userSession.metricIcons = !this.userSession.metricIcons)
             }));
         }
         preferences.content.push(new SettingRowModel({
-            labelStr: illustrated ? "Journey activity icons" : "Activity icons",
+            labelStr: illustrated ? t("Journey activity icons") : t("Activity icons"),
             iconClass: ICONS.SettingsTheme,
-            value: this.userSession.activityTheme,
+            value: t(this.userSession.activityTheme),
             onClick: () => this.openActivityThemes()
         }));
 
         this.model.menu.content.push(
             account,
-            new CardHeaderModel({ title: "Connections", iconClass: ICONS.None }),
+            new CardHeaderModel({ title: t("Connections"), iconClass: ICONS.None }),
             connections,
-            new CardHeaderModel({ title: "Preferences", iconClass: ICONS.None }),
+            new CardHeaderModel({ title: t("Preferences"), iconClass: ICONS.None }),
             preferences,
             new CardModel({ content: [new SettingRowModel({
-                labelStr: "App updates",
+                labelStr: t("App updates"),
                 iconClass: ICONS.GooglePlayStore,
                 value: "Google Play",
                 onClick: () => this.openPlaystorePage()
@@ -199,8 +209,8 @@ export class MeController {
             save();
         } catch {
             dialog.update(new SettingsDialogModel({
-                title: "Couldn’t save preference", state: "error",
-                message: "Check device storage and try again."
+                title: t("Couldn’t save preference"), state: "error",
+                message: t("Check device storage and try again.")
             }));
             return;
         }
@@ -208,22 +218,46 @@ export class MeController {
         this.refresh();
     }
 
+    private openLanguages() {
+        const dialog = this.screen.dialog;
+        dialog.update(new SettingsDialogModel({
+            title: t("Language"),
+            choices: (Object.keys(languages) as Language[]).map(code => new SettingRowModel({
+                labelStr: languages[code],
+                iconClass: ICONS.Unchecked,
+                isChecked: () => language === code,
+                onClick: async () => {
+                    try {
+                        await setLanguage(code);
+                    } catch {
+                        dialog.update(new SettingsDialogModel({ title: t("Couldn’t save preference"), state: "error" }));
+                        return;
+                    }
+                    dialog.close();
+                    this.onLanguageChange();
+                    this.refresh();
+                }
+            })),
+            dismissLabel: t("Cancel")
+        }));
+    }
+
     private openDayThemes() {
         this.screen.dialog.update(new SettingsDialogModel({
-            title: "My Day theme",
-            message: "Choose artwork for your daily cards on this device.",
+            title: t("My Day theme"),
+            message: t("Choose artwork for your daily cards on this device."),
             choices: myDayThemes.map(theme => {
                 const preview = myDayArt(theme, "reflections");
                 return new SettingRowModel({
-                    labelStr: theme,
+                    labelStr: t(theme),
                     iconClass: ICONS.Unchecked,
                     previewImages: preview ? [preview] : [],
-                    value: preview ? "" : "No artwork",
+                    value: preview ? "" : t("No artwork"),
                     isChecked: () => this.userSession.myDayTheme === theme,
                     onClick: () => this.saveAppearance(() => this.userSession.myDayTheme = theme)
                 });
             }),
-            dismissLabel: "Cancel"
+            dismissLabel: t("Cancel")
         }));
     }
 
@@ -231,16 +265,16 @@ export class MeController {
         const dialog = this.screen.dialog;
         const preview = ["strengthTraining", "walking", "running", "swimming"];
         dialog.update(new SettingsDialogModel({
-            title: "Activity icons",
-            message: "Choose activity icons for Journey and the Classic My Day theme.",
+            title: t("Activity icons"),
+            message: t("Choose activity icons for Journey and the Classic My Day theme."),
             choices: activityThemes.map(theme => new SettingRowModel({
-                labelStr: theme,
+                labelStr: t(theme),
                 iconClass: ICONS.Unchecked,
                 previewImages: preview.map(type => activityImage(theme, type)),
                 isChecked: () => this.userSession.activityTheme === theme,
                 onClick: () => this.saveAppearance(() => this.userSession.activityTheme = theme)
             })),
-            dismissLabel: "Cancel"
+            dismissLabel: t("Cancel")
         }));
     }
 
@@ -257,8 +291,8 @@ export class MeController {
                 if (metrics === this.userSession.metrics) this.previewCsv(parseCsv(csv));
             } catch (error) {
                 if (metrics === this.userSession.metrics) this.screen.dialog.update(new SettingsDialogModel({
-                    state: "error", title: "Couldn’t import CSV",
-                    message: error instanceof Error ? error.message : "Choose a Cronometer or Hevy export."
+                    state: "error", title: t("Couldn’t import CSV"),
+                    message: error instanceof Error ? error.message : t("Choose a Cronometer or Hevy export.")
                 }));
             }
         };
@@ -269,22 +303,23 @@ export class MeController {
         const metrics = this.userSession.metrics;
         const dialog = this.screen.dialog;
         const { dates, count, kind, skipped } = data;
-        const format = (key: string) => fromDateKey(key).toLocaleDateString("en-GB", {
+        const format = (key: string) => fromDateKey(key).toLocaleDateString(locale, {
             day: "numeric", month: "short", year: "numeric"
         });
         const last = dates.at(-1)!;
         const today = toDateKey(new Date());
         const range = dates.length === 1 ? format(last) : format(dates[0]) + " – " + format(last);
         const unit = kind === "workouts" ? "workout" : "day";
-        const total = count + " " + unit + (count === 1 ? "" : "s");
+        const total = language === "en" ? count + " " + unit + (count === 1 ? "" : "s") :
+            t(kind === "workouts" ? "Workouts" : "Days") + " · " + count.toLocaleString(locale);
         const notes = {
-            nutrition: "Cronometer calories, protein, total carbs and fat fill gaps in Health Connect. Manual edits take priority.",
-            workouts: "Use Hevy only for workouts. Dates without workouts in this range become rest days. Future workouts sync from Hevy via Health Connect.",
-            measurements: "Show Hevy measurements in My Day and use weight and body fat in reports. Manual report entries take priority."
+            nutrition: t("Cronometer calories, protein, total carbs and fat fill gaps in Health Connect. Manual edits take priority."),
+            workouts: t("Use Hevy only for workouts. Dates without workouts in this range become rest days. Future workouts sync from Hevy via Health Connect."),
+            measurements: t("Show Hevy measurements in My Day and use weight and body fat in reports. Manual report entries take priority.")
         };
         const save = async (throughToday: boolean) => {
             if (metrics !== this.userSession.metrics) return dialog.close();
-            const progress = new SettingsDialogModel({ state: "busy", title: "Importing " + kind + "…", dismissLabel: "Hide" });
+            const progress = new SettingsDialogModel({ state: "busy", title: t("Importing…"), dismissLabel: t("Hide") });
             dialog.update(progress);
             try {
                 const readings = [...data.readings];
@@ -298,28 +333,28 @@ export class MeController {
                 }
                 await metrics.saveImportedReadings(readings);
                 if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
-                    state: "success", title: "Imported " + total,
-                    message: "Saved on this device for My Day and your reports." +
-                        (throughToday ? " Rest days included through " + format(today) + "." : "")
+                    state: "success", title: t("Imported {0}", total),
+                    message: t("Saved on this device for My Day and your reports.") +
+                        (throughToday ? " " + t("Rest days included through {0}.", format(today)) : "")
                 }));
             } catch {
                 if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
-                    state: "error", title: "Couldn’t save " + kind,
-                    message: "Check available device storage and try again."
+                    state: "error", title: t("Couldn’t save the import"),
+                    message: t("Check available device storage and try again.")
                 }));
             }
         };
         const actions = [new ActionButtonModel({
-            labelStr: "Import " + kind, iconClass: ICONS.Import, onClick: () => save(false)
+            labelStr: t(kind === "workouts" ? "Import workouts" : kind === "nutrition" ? "Import nutrition" : "Import measurements"), iconClass: ICONS.Import, onClick: () => save(false)
         })];
         if (kind === "workouts" && last < today) actions.push(new ActionButtonModel({
-            labelStr: "Import with rest days through today", iconClass: ICONS.Monthly, onClick: () => save(true)
+            labelStr: t("Import with rest days through today"), iconClass: ICONS.Monthly, onClick: () => save(true)
         }));
         dialog.update(new SettingsDialogModel({
-            title: "Import " + total + "?",
-            message: range + "\n" + (skipped ? "Skipped " + skipped + " empty or future " + (skipped === 1 ? "day." : "days.") + "\n" : "") +
-                notes[kind] + " Saved on this device only.",
-            dismissLabel: "Cancel", actions
+            title: t("Import {0}?", total),
+            message: range + "\n" + (skipped ? t("Empty or future days skipped") + " · " + skipped + "\n" : "") +
+                notes[kind] + " " + t("Saved on this device only."),
+            dismissLabel: t("Cancel"), actions
         }));
     }
 
@@ -332,17 +367,17 @@ export class MeController {
         const current = new Date().getFullYear();
         const field = { value: String(current), type: "decimal" as const };
         const picker = new SettingsDialogModel({
-            title: "Backfill history",
-            message: "Enter a year to import Health Connect readings for your reports. They stay on this device. Your reflections and manual entries won’t change.",
+            title: t("Backfill history"),
+            message: t("Enter a year to import Health Connect readings for your reports. They stay on this device. Your reflections and manual entries won’t change."),
             field,
             actions: [new ActionButtonModel({
-                labelStr: "Import year", iconClass: ICONS.Monthly,
+                labelStr: t("Import year"), iconClass: ICONS.Monthly,
                 onClick: () => {
-                    const year = Number(field.value);
+                    const year = Number(numericInput(field.value));
                     if (!Number.isInteger(year) || year < 1970 || year > current) {
                         dialog.update(new SettingsDialogModel({
-                            title: "Enter a year from 1970 to " + current, state: "error",
-                            dismissLabel: "Try again", onDismiss: () => dialog.update(picker)
+                            title: t("Enter a year from 1970 to {0}", current), state: "error",
+                            dismissLabel: t("Try again"), onDismiss: () => dialog.update(picker)
                         }));
                         return;
                     }
@@ -354,22 +389,23 @@ export class MeController {
     }
 
     private backfillDetails({ nutrition, nutritionError, calorieDays, sources }: BackfillDetails) {
-        const day = (date: string) => fromDateKey(date).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+        const day = (date: string) => fromDateKey(date).toLocaleDateString(locale, { day: "numeric", month: "short" });
         const lines = [
-            nutritionError ? "Nutrition check failed (" + nutritionError + ")." :
-                !nutrition ? "No nutrition access." :
-                nutrition.date ? "First nutrition entry on " + day(nutrition.date) + " from " + nutrition.source +
-                    (nutrition.hasCalories ? " with calories." : " without calories.") : "No nutrition entries found.",
-            calorieDays.length ? "Calorie totals for " + calorieDays.length + (calorieDays.length === 1 ? " day" : " days") +
-                " starting " + day(calorieDays[0]) + "." : "No calorie totals."
+            nutritionError ? t("Nutrition check failed") + " (" + nutritionError + ")." :
+                !nutrition ? t("No nutrition access.") :
+                nutrition.date ? t("First nutrition entry") + " · " + day(nutrition.date) + " · " + nutrition.source + " · " +
+                    (nutrition.hasCalories ? t("With calories") : t("Without calories")) : t("No nutrition entries found."),
+            calorieDays.length ? t("Calorie totals") + " · " + t("Days") + " " + calorieDays.length +
+                " · " + t("Starting on {0}", day(calorieDays[0])) : t("No calorie totals.")
         ];
-        if (!sources) lines.push("No exercise access.");
-        else if (!Object.keys(sources).length) lines.push("No workouts found.");
+        if (!sources) lines.push(t("No exercise access."));
+        else if (!Object.keys(sources).length) lines.push(t("No workouts found."));
         else {
-            lines.push("Workouts by app");
+            lines.push(t("Workouts by app"));
             for (const [source, count] of Object.entries(sources)) {
-                lines.push(source + " · " + count.counted + " counted (" + count.unknown +
-                    " with unknown method), " + count.automatic + " automatic excluded.");
+                lines.push(source + " · " + t("Counted") + " " + count.counted +
+                    " · " + t("Unknown recording method") + " " + count.unknown +
+                    " · " + t("Automatic workouts excluded") + " " + count.automatic);
             }
         }
         return lines.join("\n");
@@ -380,8 +416,8 @@ export class MeController {
         if (!service?.backfill || this.backfillDialog) return;
         const dialog = this.screen.dialog;
         const progress = new SettingsDialogModel({
-            state: "busy", title: "Importing " + year + "…", dismissLabel: "Hide",
-            message: "Reading available days from Health Connect."
+            state: "busy", title: t("Importing {0}…", year), dismissLabel: t("Hide"),
+            message: t("Reading available days from Health Connect.")
         });
         this.backfillDialog = progress;
         dialog.update(progress);
@@ -389,17 +425,17 @@ export class MeController {
         try {
             const { days, history, details } = await service.backfill(year);
             if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
-                title: !history ? "History access unavailable" :
-                    days ? "Imported " + days + (days === 1 ? " day" : " days") : "No readings found",
+                title: !history ? t("History access unavailable") :
+                    days ? t("Imported {0}", language === "en" ? days + (days === 1 ? " day" : " days") : t("Days") + " · " + days) : t("No readings found"),
                 state: days ? "success" : undefined,
-                message: !history ? "To import a year, allow Pulse to read past data in Health Connect if your device supports it." :
+                message: !history ? t("To import a year, allow Pulse to read past data in Health Connect if your device supports it.") :
                     details ? this.backfillDetails(details) :
-                    days ? "Your reports can now use these readings for " + year + "." : "Check your Health Connect permissions and the selected year."
+                    days ? t("Your reports can now use these readings for {0}.", year) : t("Check your Health Connect permissions and the selected year.")
             }));
         } catch {
             if (dialog.isShowing(progress)) dialog.update(new SettingsDialogModel({
-                state: "error", title: "Couldn’t import " + year,
-                message: "Check Health Connect access and available device storage, then try again."
+                state: "error", title: t("Couldn’t import {0}", year),
+                message: t("Check Health Connect access and available device storage, then try again.")
             }));
         } finally {
             this.backfillDialog = undefined;
@@ -412,7 +448,7 @@ export class MeController {
         this.screen.dialog.update(new SettingsDialogModel({
             title, field,
             actions: [new ActionButtonModel({
-                labelStr: "Save",
+                labelStr: t("Save"),
                 iconClass: ICONS.None,
                 onClick: () => {
                     save(field.value.trim());
@@ -430,11 +466,11 @@ export class MeController {
         }
         const signedIn = this.authService.isLoggedIn();
         this.screen.dialog.update(new SettingsDialogModel({
-            title: "Cloud sync",
-            message: signedIn ? "Sync your profile and today’s entries with Pulse."
-                : "Sign in to save your profile and daily entries to the cloud.",
+            title: t("Cloud sync"),
+            message: signedIn ? t("Sync your profile and today’s entries with Pulse.")
+                : t("Sign in to save your profile and daily entries to the cloud."),
             actions: signedIn ? [new ActionButtonModel({
-                labelStr: "Sync now",
+                labelStr: t("Sync now"),
                 iconClass: ICONS.None,
                 onClick: () => this.sync()
             })] : this.loginButtons()
@@ -451,9 +487,9 @@ export class MeController {
         let cancelled = false;
         this.screen.dialog.update(new SettingsDialogModel({
             state: "busy",
-            title: "Signing in…",
-            message: `Connecting your ${name} account to Pulse.`,
-            dismissLabel: "Cancel",
+            title: t("Signing in…"),
+            message: t("Connecting your {0} account to Pulse.", name),
+            dismissLabel: t("Cancel"),
             onDismiss: () => { cancelled = true; }
         }));
 
@@ -461,22 +497,22 @@ export class MeController {
             await this.authService.login(provider, () => cancelled);
         } catch (error) {
             if (cancelled) return;
-            let message = "Pulse couldn’t complete the connection. Your local data is still on this device.";
+            let message = t("Pulse couldn’t complete the connection. Your local data is still on this device.");
             if (error instanceof Error && error.message === "popup_failed_to_open") {
-                message = "Allow pop-ups for Pulse, then try again.";
+                message = t("Allow pop-ups for Pulse, then try again.");
             } else if (error instanceof Error && error.message === "popup_closed") {
-                message = "The sign-in window closed before you finished.";
+                message = t("The sign-in window closed before you finished.");
             }
             this.screen.dialog.update(new SettingsDialogModel({
                 state: "error",
-                title: "Couldn’t sign in",
+                title: t("Couldn’t sign in"),
                 message,
                 actions: [new ActionButtonModel({
-                    labelStr: "Try again",
+                    labelStr: t("Try again"),
                     iconClass: ICONS.None,
                     onClick: () => this.login(provider)
                 })],
-                dismissLabel: "Stay offline"
+                dismissLabel: t("Stay offline")
             }));
             return;
         }
@@ -487,9 +523,9 @@ export class MeController {
     private async sync(providerName?: string) {
         const progress = new SettingsDialogModel({
             state: "busy",
-            title: "Syncing…",
-            message: "Saving your profile and today’s entries to the cloud.",
-            dismissLabel: "Hide"
+            title: t("Syncing…"),
+            message: t("Saving your profile and today’s entries to the cloud."),
+            dismissLabel: t("Hide")
         });
         this.syncDialog = progress;
         this.screen.dialog.update(progress);
@@ -504,23 +540,23 @@ export class MeController {
         if (!synced) {
             this.screen.dialog.update(new SettingsDialogModel({
                 state: "error",
-                title: "Couldn’t sync",
-                message: providerName ? "You’re signed in, but Pulse couldn’t sync your data."
-                    : "Pulse couldn’t finish syncing your data. Please try again.",
+                title: t("Couldn’t sync"),
+                message: providerName ? t("You’re signed in, but Pulse couldn’t sync your data.")
+                    : t("Pulse couldn’t finish syncing your data. Please try again."),
                 actions: [new ActionButtonModel({
-                    labelStr: "Try again",
+                    labelStr: t("Try again"),
                     iconClass: ICONS.None,
                     onClick: () => this.sync()
                 })],
-                dismissLabel: "Later"
+                dismissLabel: t("Later")
             }));
             return;
         }
 
         this.screen.dialog.update(new SettingsDialogModel({
             state: "success",
-            title: providerName ? "You’re signed in" : "Sync complete",
-            message: providerName ? `Your ${providerName} account is connected.` : "Your profile and today’s entries are synced."
+            title: providerName ? t("You’re signed in") : t("Sync complete"),
+            message: providerName ? t("Your {0} account is connected.", providerName) : t("Your profile and today’s entries are synced.")
         }));
     }
 
@@ -552,8 +588,8 @@ export class MeController {
     async configureDeviceSync() {
         if (!this.deviceMetricsSyncService || !await this.deviceMetricsSyncService.isAvailable()) {
             this.screen.dialog.update(new SettingsDialogModel({
-                title: "Device sync",
-                message: "Health data isn’t available on this device."
+                title: t("Device sync"),
+                message: t("Health data isn’t available on this device.")
             }));
             return;
         }
